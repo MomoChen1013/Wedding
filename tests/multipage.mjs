@@ -944,6 +944,11 @@ const MULTI_EVENTS = [
     (await page.locator('.ev-card').nth(1).locator('.ev-when').innerText())
       .includes('18:00–21:00'),
     await page.locator('.ev-card').nth(1).locator('.ev-when').innerText());
+  ok('多活動細節題初始維持隱藏，展開後題目間距與其他欄位一致',
+    await page.locator('.ev-detail').evaluateAll((els) =>
+      els.length === 3 && els.every((el) => el.hidden
+        && getComputedStyle(el).display === 'none'
+        && getComputedStyle(el.querySelector('.rf-label')).marginTop === '26px')));
 
   /* 三場（≥HINT_FROM 是 4）→ 不出現進度與「全部參加」 */
   ok('三場時不出現進度提示與「全部參加」',

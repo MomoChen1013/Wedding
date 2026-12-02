@@ -7481,7 +7481,7 @@ function wzRenderGuides(){
   box.innerHTML = WZ_GUIDES.map(g => `
     <label class="ad-check ad-wz-pick">
       <input type="checkbox" data-wz-guide="${g.key}"${wzGuideOn.has(g.key) ? ' checked' : ''}>
-      <span>顯示給賓客：${escapeHtml(g.label)}</span>
+      <span>${escapeHtml(g.label)}</span>
     </label>`).join('');
 
   wzSyncGuideReveals();

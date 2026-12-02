@@ -219,6 +219,7 @@
 
 .ev-detail{margin-top:4px;}
 .ev-detail[hidden]{display:none;}
+.ev-detail > .rf-label:first-of-type{margin-top:26px;}
 
 /* 每張卡自己的錯誤訊息 —— 不要把五個錯誤一次列在表單底下 */
 .ev-err{min-height:0;color:#a4677a;font-size:12.5px;letter-spacing:.06em;line-height:1.8;}
