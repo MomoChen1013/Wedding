@@ -4083,8 +4083,11 @@ function renderFormPreviews(){
      紙本／電子同樣跟著畫面上的勾選走，不是跟著已經存好的設定 */
   const paperOn = !!document.getElementById('adAskPaper')?.checked;
   const digitalOn = !!document.getElementById('adAskDigital')?.checked;
+  const hideNoCard = rsvpConfig().hideNoCard;
   set('adPreviewCard', RSVP_OPTIONS.card
-    .filter(([v]) => (paperOn || v !== 'paper') && (digitalOn || v !== 'digital'))
+    .filter(([v]) => (paperOn || v !== 'paper')
+      && (digitalOn || v !== 'digital')
+      && (v !== 'none' || !hideNoCard))
     .map(([, l]) => l));
   set('adPreviewGift', opts('gift'));
 
@@ -5968,6 +5971,40 @@ const sf = {
 };
 
 function siteData(){ return (window.SITE && window.SITE.data) || {}; }
+
+const SITE_GUIDE_KEYS = ['transit', 'parking', 'dress', 'gift'];
+const SITE_GUIDE_FLAGS = {
+  transit: 'transportPublicEnabled',
+  parking: 'transportParkingEnabled',
+  dress: 'dressCodeEnabled',
+  gift: 'giftNoteEnabled',
+};
+let wzGuideOn = null;
+
+function siteGuideHasContent(key){
+  const d = siteData();
+  switch(key){
+    case 'transit': return !!(d.transportPublic || d.transportPublicImg);
+    case 'parking': return !!(d.transportParking || d.transportParkingImg);
+    case 'dress': return !!(d.dressCode
+      || (Array.isArray(d.dressCodeColors) && d.dressCodeColors.length)
+      || dressImgList().length);
+    case 'gift': return !!d.giftNote;
+    default: return false;
+  }
+}
+
+function siteGuideIsOn(key){
+  const flag = siteData()[SITE_GUIDE_FLAGS[key]];
+  return typeof flag === 'boolean' ? flag : siteGuideHasContent(key);
+}
+
+function siteGuideSnapshot(){
+  if(wzGuideOn){
+    return SITE_GUIDE_KEYS.map(key => wzGuideOn.has(key));
+  }
+  return SITE_GUIDE_KEYS.map(siteGuideIsOn);
+}
 
 /* eventDate 存回去之後，window.SITE.data.eventDate 會被就地換成一個
    一般的 JS Date（不是 Firestore Timestamp），兩種都可能出現，統一轉成 Date */

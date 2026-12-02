@@ -1607,9 +1607,14 @@ describe('賓客標籤', () => {
     await assertFails(updateDoc(doc(ownerDb(), `sites/${SITE_ID}`), { rsvpGiftAttendingOnly: true }));
   });
 
+  it('新人改不動「隱藏不需要喜帖」rsvpHideNoCard', async () => {
+    await assertFails(updateDoc(doc(ownerDb(), `sites/${SITE_ID}`), { rsvpHideNoCard: true }));
+  });
+
   it('我們設了 rsvpGiftAttendingOnly 之後，新人照樣改得動其他欄位', async () => {
     await seedSite(SITE_ID, {
-      ownerEmails: [OWNER], guestTagsEnabled: true, rsvpGiftAttendingOnly: true,
+      ownerEmails: [OWNER], guestTagsEnabled: true,
+      rsvpGiftAttendingOnly: true, rsvpHideNoCard: true,
     });
     await assertSucceeds(updateDoc(doc(ownerDb(), `sites/${SITE_ID}`), { rsvpAskGift: false }));
   });

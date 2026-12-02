@@ -143,7 +143,9 @@ function rsvpOptions(group){
   const all = RSVP_OPTIONS[group] || [];
   const cfg = rsvpConfig();
   if(group === 'card') return all.filter(([v]) =>
-    (v !== 'paper' || cfg.allowPaperCard) && (v !== 'digital' || cfg.allowDigitalCard));
+    (v !== 'paper' || cfg.allowPaperCard)
+    && (v !== 'digital' || cfg.allowDigitalCard)
+    && (v !== 'none' || !cfg.hideNoCard));
   if(!MAIL_OPTION_GROUPS.includes(group)) return all;
   return cfg.allowMail ? all : all.filter(([v]) => v !== 'mail');
 }
@@ -215,6 +217,9 @@ function rsvpConfig(){
        後台沒有這個開關，由我們在 Firebase Console 設定 rsvpGiftAttendingOnly，
        而且它不在 firestore.rules 新人可改的白名單內（和 guestTagsEnabled 同一層級）。 */
     giftAttendingOnly: d.rsvpGiftAttendingOnly === true,
+    /* 喜帖不提供「不需要喜帖」：由我們在 Firebase 設定 rsvpHideNoCard，
+       後台沒有這個開關；沒有明確設為 true 時維持原有選項。 */
+    hideNoCard: d.rsvpHideNoCard === true,
     /* 成人／小孩人數拆分由 Firebase 管理，不出現在新人後台。
        全域開啟時預設套用所有活動；map 中明確設 false 的活動例外關閉。 */
     guestTypesEnabled: d.rsvpGuestTypesEnabled === true,

@@ -97,6 +97,15 @@ const SEED = {
     rsvpGiftAttendingOnly: true,
     rsvpDeadline: future(30), rsvpEnabled: true, ownerEmail: '',
   },
+  'hide-no-card': {
+    slug: 'hide-no-card', status: 'published',
+    groomName: '喜帖', brideName: '不略過',
+    eventDate: TAIPEI_NOON, timezone: 'Asia/Taipei',
+    venueName: '', venueAddress: '', venueMapUrl: '',
+    themeColor: '#3D9AD1', coverImageUrl: '', story: '',
+    rsvpHideNoCard: true,
+    rsvpDeadline: future(30), rsvpEnabled: true, ownerEmail: '',
+  },
   'draft-site-test': {
     slug: 'draft-site-test', status: 'draft',
     groomName: '測', brideName: '試',
@@ -574,6 +583,32 @@ console.log('\n[5c] 出席的人才有喜餅（rsvpGiftAttendingOnly）');
   ok('不出席的回覆送得出去', rsvps.size === 1, String(rsvps.size));
   ok('不出席的回覆不存喜餅', saved && saved.attending === false && saved.giftDelivery === '',
     saved && `${saved.attending}/${saved.giftDelivery}`);
+}
+
+/* ---------- honeypot ---------- */
+console.log('\\n[5d] Firebase 設定隱藏「不需要喜帖」');
+{
+  const { page } = await visit('/w/hide-no-card/invitation');
+  const cardOptions = await page.locator('#cardRow .choice').allTextContents();
+  ok('喜帖選項不包含「不需要喜帖」',
+    cardOptions.join('／') === '需要紙本喜帖／需要電子喜帖', cardOptions.join('／'));
+
+  await page.fill('#rName', '每位賓客');
+  await page.click('#attendRow .choice[data-val="yes"]');
+  await page.click('#relationRow .choice[data-val="bride"]');
+  await page.fill('#rPhone', '0912345678');
+  await page.click('#cardRow .choice[data-val="paper"]');
+  await page.click('#cardDeliveryRow .choice[data-val="pickup"]');
+  await page.click('#giftRow .choice[data-val="pickup"]');
+  await page.click('#submitBtn');
+  await page.waitForSelector('#thanksCard:visible', { timeout: 8000 });
+  await page.close();
+
+  const siteId = (await adb.collection('slugs').doc('hide-no-card').get()).data().siteId;
+  const rsvps = await adb.collection('sites').doc(siteId).collection('rsvps').get();
+  ok('隱藏選項後仍能送出紙本喜帖回覆',
+    rsvps.size === 1 && rsvps.docs[0].data().cardType === 'paper',
+    rsvps.docs[0] && rsvps.docs[0].data().cardType);
 }
 
 /* ---------- honeypot ---------- */

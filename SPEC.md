@@ -132,6 +132,8 @@ sites/{siteId}
                                    # ★ 例外：明確存了 true 才算開，沒有這個欄位＝關。
                                    # ★ 只能由我們在 Firebase Console 設定：後台沒有開關，
                                    #   也不在規則的新人白名單內（和 guestTagsEnabled 同一層級）
+  rsvpHideNoCard : boolean  # true 時隱藏「不需要喜帖」；只有 Firebase Console／Admin SDK 可設定
+                            # 沒有明確設為 true 時保留原選項；新人後台沒有這個開關
   rsvpPaperCardEnabled   : boolean  # 新人有沒有紙本喜帖；false 時喜帖少一個
                                     # 「需要紙本喜帖」（只做電子喜帖的新人）
   rsvpDigitalCardEnabled : boolean  # 新人有沒有另外做電子喜帖；false 時喜帖少一個
@@ -532,6 +534,9 @@ rsvpShowStory rsvpShowGallery guestTags events eventDate pagePublish
 **`rsvpGiftAttendingOnly`（出席的人才有喜餅）也不在名單內**：後台沒有這個開關，
 由我們在 Firebase Console 直接設定。規則是比對「這次改了哪些欄位」，
 所以我們設好之後，新人照樣存得了其他欄位，只是改不動這一欄。
+
+**`rsvpHideNoCard`（隱藏「不需要喜帖」）也不在名單內**：後台沒有這個開關，
+由我們在 Firebase Console 直接設為 `true`。未設定或設為 `false` 時保留既有選項。
 
 **`entryLoginEnabled` 也不在名單內**，理由同上：它改變的是整站的入場方式
 （要不要請賓客先報上名來），由我們決定（`npm run set-pages -- --entry-login on`）。

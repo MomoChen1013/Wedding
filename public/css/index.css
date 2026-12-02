@@ -231,6 +231,10 @@
   .info-block{padding:32px 20px;}
   .note-grid{grid-template-columns:1fr;}
   .note-item{border-left:none;padding:0;}
+  #dressSwatches{justify-content:center;}
+  #dressRefFirst{margin-inline:auto;}
+  #storyText{text-align:center;}
+  #storyText::first-letter{float:none;font-size:inherit;line-height:inherit;margin:0;padding:0;border:0;background:none;color:inherit;}
   /* 分隔線只畫在「前面那格真的有顯示」的時候：沒填的那格是 [hidden]，
      單純的 + 一樣會選到後面那格，手機版就會在卡片頂端多一條線和一段空白。
      各版型的 lobby-*.css 也是同一個寫法。 */
@@ -270,9 +274,8 @@
    最高的那張撐齊，旁邊就會空出一塊；columns 讓每一欄各自往下接，
    高度不一樣反而排得緊。
 
-   每一格的比例先由 CSS 決定（.pr-frame 的 aspect-ratio 四張一循環），
-   所以版面在圖片下載完之前就已經排好了 —— 照片一張一張進來的時候
-   整頁不會跳動，這也是「邊捲邊載」能成立的前提。
+   照片保留原始比例，不裁切；columns 依各張照片的實際高度往下接，
+   形成瀑布流。圖片載入後才知道實際高度，因此載入時版面可能微調。
 ============================================================ */
 .gallery-block[hidden]{display:none;}
 .photo-rail{
@@ -293,13 +296,7 @@
   position:relative;display:block;overflow:hidden;
   border-radius:var(--radius);background:var(--bg2);
   border:1px solid var(--line-soft);
-  aspect-ratio:4/5;
 }
-/* 四張一循環：直、方、直、橫。照片本身被 object-fit:cover 裁進這個比例，
-   四種輪著來，捲下去才不是一整排一模一樣的方塊 */
-.pr-item:nth-child(4n+2) .pr-frame{aspect-ratio:1/1;}
-.pr-item:nth-child(4n+3) .pr-frame{aspect-ratio:3/4;}
-.pr-item:nth-child(4n)   .pr-frame{aspect-ratio:5/4;}
 
 /* 還沒載完時掃過去的一道微光：空框才不像壞掉。
    照片一到（.is-loaded）就停，不留一個一直在動的東西在頁面上。
@@ -316,7 +313,7 @@
 
 .pr-img{
   position:relative;z-index:2;
-  display:block;width:100%;height:100%;object-fit:cover;
+  display:block;width:100%;height:auto;
   opacity:0;transform:scale(1.06);
   transition:opacity .9s ease,transform 1.4s cubic-bezier(.22,.61,.36,1);
 }

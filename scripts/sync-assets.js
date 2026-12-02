@@ -10,7 +10,7 @@
    資料夾長這樣（資料夾名稱＝站台的 slug）：
 
      public/assets/{slug}/
-       cover.jpg              封面大圖（單頁邀請函）
+       cover.jpg              封面大圖；也作為大廳與子頁背景的預設圖片
        share.jpg              社群分享縮圖的來源（選填；沒放就用 cover）
        lobby.jpg              首頁固定背景（圖片）
        lobby.mp4              首頁固定背景（影片；放了就優先用影片）
@@ -266,8 +266,8 @@ function initFolder(slug) {
 
 | 檔名 | 用途 |
 |---|---|
-| \`cover.jpg\` | 單頁邀請函的封面大圖 |
-| \`share.jpg\` | 分享到 LINE／FB 時的縮圖來源（**選填**，沒放就用 \`cover\`） |
+| \`cover.jpg\` | 封面大圖；大廳與子頁背景也會使用（子頁有專屬素材時依頁面類型優先） |
+| \`share.jpg\` | **只用於** LINE／FB 分享縮圖（選填，沒放就用 \`cover\` 合成） |
 | \`lobby.jpg\` | 首頁固定背景（圖片） |
 | \`lobby.mp4\` | 首頁固定背景（影片，放了就優先用影片） |
 | \`bgm.mp3\` | 背景音樂，沒放就用內建的預設背景音樂 |
