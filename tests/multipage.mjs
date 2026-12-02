@@ -2072,6 +2072,46 @@ console.log('\n[15] 後台改得動大廳文案');
   await page.check('[data-wz-guide="dress"]');
   await wzSave(page, 5);
 
+  /* 完成畫面只列出前台會顯示的提醒；交通維持合併為單一項目。 */
+  await wzStep(page, '05');
+  for(const key of ['transit', 'parking', 'dress', 'gift']){
+    await page.uncheck(`[data-wz-guide="${key}"]`);
+  }
+  await wzSave(page, 5);
+  await page.evaluate(() => { location.hash = 'lobby'; });
+  await page.waitForTimeout(350);
+  ok('05 階段狀態依已勾選公開的項目判斷',
+    await page.locator('#adWzCards [data-wz-go="5"] .ad-wz-card-state').innerText() === '選填');
+  await wzStep(page, '06');
+  await wzSave(page, 6);
+  const hiddenGuideDone = await page.innerText('#adWzDoneList');
+  const hiddenGuideRest = await page.innerText('#adWzDoneRestList');
+  ok('完成畫面不把未勾選但有內容的提醒列為已準備',
+    !hiddenGuideDone.includes('交通資訊')
+      && !hiddenGuideDone.includes('Dress Code')
+      && !hiddenGuideDone.includes('關於禮金')
+      && hiddenGuideRest.includes('交通資訊')
+      && hiddenGuideRest.includes('Dress Code')
+      && hiddenGuideRest.includes('關於禮金'));
+  await page.click('#adWzDoneClose');
+  await page.waitForTimeout(350);
+  await wzStep(page, '05');
+  for(const key of ['transit', 'parking', 'dress', 'gift']){
+    await page.check(`[data-wz-guide="${key}"]`);
+  }
+  await wzSave(page, 5);
+  await wzStep(page, '06');
+  await wzSave(page, 6);
+  const visibleGuideDone = await page.innerText('#adWzDoneList');
+  ok('完成畫面顯示已公開提醒，交通只列一項',
+    visibleGuideDone.includes('交通資訊')
+      && visibleGuideDone.includes('Dress Code')
+      && visibleGuideDone.includes('關於禮金')
+      && visibleGuideDone.match(/交通資訊/g)?.length === 1,
+    visibleGuideDone.replace(/\n/g, ' / '));
+  await page.click('#adWzDoneClose');
+  await page.waitForTimeout(350);
+
   /* 04 婚禮流程：時間軸 ＋ inline form（新增與編輯共用同一組） */
   await wzStep(page, '04');
   ok('一筆都沒有時是空狀態，不是一排空欄位',

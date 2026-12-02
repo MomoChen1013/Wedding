@@ -6895,15 +6895,14 @@ function wzStepEl(n){
    選填的階段留白時說「選填」而不是「尚未填寫」：
    後者會讓人以為自己漏了什麼。 */
 function wzDressFilled(){
-  const d = siteData();
-  return !!(d.dressCode
-    || (Array.isArray(d.dressCodeColors) && d.dressCodeColors.length)
-    || dressImgList().length);
+  return siteGuideIsOn('dress') && siteGuideHasContent('dress');
 }
 function wzTransitFilled(){
-  const d = siteData();
-  return !!(d.transportPublic || d.transportPublicImg
-         || d.transportParking || d.transportParkingImg);
+  return (siteGuideIsOn('transit') && siteGuideHasContent('transit'))
+    || (siteGuideIsOn('parking') && siteGuideHasContent('parking'));
+}
+function wzGiftFilled(){
+  return siteGuideIsOn('gift') && siteGuideHasContent('gift');
 }
 function wzPlaceFilled(){
   if(!multiEventOn()) {
@@ -6939,7 +6938,7 @@ function wzStatus(n){
         : { done:false, text:'選填', soft:true };
     }
     case 5: {
-      const got = [wzTransitFilled(), wzDressFilled(), !!d.giftNote].filter(Boolean).length;
+      const got = [wzTransitFilled(), wzDressFilled(), wzGiftFilled()].filter(Boolean).length;
       return got
         ? { done:true,  text:'已完成' }
         : { done:false, text:'選填', soft:true };
@@ -7620,7 +7619,7 @@ const WZ_DONE_ITEMS = [
   { label:'交通資訊',   has: ()=> wzTransitFilled() },
   { label:'婚禮流程',   has: ()=> siteSchedule().length > 0 },
   { label:'Dress Code', has: ()=> wzDressFilled() },
-  { label:'關於禮金',   has: ()=> !!siteData().giftNote },
+  { label:'關於禮金',   has: ()=> wzGiftFilled() },
   { label:'你們的故事', has: ()=> !!siteData().story },
 ];
 
