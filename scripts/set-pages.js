@@ -37,6 +37,9 @@
      # 打開之後後台才會長出「婚禮流程」，活動由新人自己維護
      node scripts/set-pages.js --slug ginny-one-20260919 --multi-event on
 
+     # 關掉邀請函送出後的「回婚禮大廳」按鈕
+     node scripts/set-pages.js --slug ginny-one-20260919 --rsvp-return-home off
+
    參數：
      --slug          必填，要修改的站台代稱
      --pages         逗號分隔的完整清單，沒列到的一律關掉
@@ -52,6 +55,7 @@
                      打開之後後台「婚禮資訊」才會長出「婚禮流程」分頁。
                      ⚠️ 打開不等於前台變複雜 —— 只要新人只留一個活動，
                      大廳與邀請函仍然是現在的單一活動樣子
+     --rsvp-return-home on／off，控制邀請函送出回覆後是否顯示「回婚禮大廳」
      --dry-run       只印出結果，不寫入資料庫
      --project       覆寫 Firebase 專案 ID
 
@@ -84,6 +88,7 @@ function parseCliArgs(argv) {
       'guest-tags':  { type: 'string' },
       'entry-login': { type: 'string' },
       'multi-event': { type: 'string' },
+      'rsvp-return-home': { type: 'string' },
       'dry-run':     { type: 'boolean', default: false },
       base:          { type: 'string' },
       project:       { type: 'string' },
@@ -144,17 +149,19 @@ async function main() {
     }
   });
 
-  /* 賓客標籤、入場登入與多活動：新人在後台都改不動（規則的白名單裡沒有
-     這三個欄位），所以要開要關都從這裡下指令 */
+  /* 這些總開關由我們管理，新人不能在後台更改。 */
   const guestTags  = parseSwitch(values['guest-tags'], '--guest-tags');
   const entryLogin = parseSwitch(values['entry-login'], '--entry-login');
   const multiEvent = parseSwitch(values['multi-event'], '--multi-event');
+  const rsvpReturnHome = parseSwitch(
+    values['rsvp-return-home'], '--rsvp-return-home',
+  );
 
   const touchesPages =
     values.pages !== undefined || values.enable?.length || values.disable?.length;
 
   if (!touchesPages && !owners && guestTags === null && entryLogin === null
-      && multiEvent === null) {
+      && multiEvent === null && rsvpReturnHome === null) {
     /* 什麼都沒指定就當成查詢 */
     console.log(`站台：${values.slug}（siteId: ${siteId}）`);
     console.log(hadPagesField ? '' : '⚠️ 這個站台還沒有 pages 欄位，目前等於「全部開啟」。');
@@ -167,8 +174,12 @@ async function main() {
       site.multiEventEnabled === true ? '✅ 開' : '⛔ 關'}${
       Array.isArray(site.events) && site.events.length
         ? `（目前 ${site.events.length} 個活動）` : ''}`);
+    const returnHomeLabel = site.rsvpReturnHomeEnabled === false
+      ? '⛔ 關'
+      : site.rsvpReturnHomeEnabled === true ? '✅ 開' : '✅ 開（預設）';
+    console.log(`   ${padDisplay('邀請函回婚禮大廳按鈕', 28)}${returnHomeLabel}`);
     console.log('\n加上 --pages／--enable／--disable／--guest-tags／--entry-login'
-              + '／--multi-event 才會實際修改。');
+              + '／--multi-event／--rsvp-return-home 才會實際修改。');
     return;
   }
 
@@ -229,6 +240,14 @@ async function main() {
     }
   }
 
+  if (rsvpReturnHome !== null) {
+    console.log('');
+    console.log(`   ${padDisplay('邀請函回婚禮大廳按鈕', 28)}${
+      rsvpReturnHome ? '✅ 開' : '⛔ 關'}${
+      (site.rsvpReturnHomeEnabled !== false) === rsvpReturnHome
+        ? '' : (rsvpReturnHome ? '  ← 這次打開' : '  ← 這次關掉')}`);
+  }
+
   if (values['dry-run']) {
     console.log('\n（--dry-run，沒有寫入資料庫）');
     return;
@@ -240,6 +259,7 @@ async function main() {
   if (guestTags !== null) patch.guestTagsEnabled = guestTags;
   if (entryLogin !== null) patch.entryLoginEnabled = entryLogin;
   if (multiEvent !== null) patch.multiEventEnabled = multiEvent;
+  if (rsvpReturnHome !== null) patch.rsvpReturnHomeEnabled = rsvpReturnHome;
   await siteRef.update(patch);
 
   console.log('\n✅ 已更新，重新整理網頁就會生效（不用重新 deploy）。');

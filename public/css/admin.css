@@ -772,6 +772,7 @@ select.ad-input{appearance:none;cursor:pointer;padding-right:22px;
 }
 .ad-table .is-num{text-align:center;width:1%;white-space:nowrap;}
 .ad-table .is-name{font-size:var(--fs-ctl-sm);white-space:nowrap;}
+.ad-table .is-relation{min-width:5em;white-space:nowrap;}
 .ad-table .is-wide{min-width:180px;}
 .ad-table .is-act{width:1%;white-space:nowrap;text-align:right;}
 .ad-td-empty{color:var(--line);}

@@ -41,6 +41,7 @@
      --dress-code     選填，服裝建議
      --gift-note      選填，禮金說明
      --end-time       選填，婚宴結束時間 HH:mm（加入行事曆用），預設開始後 3 小時
+     --plan           選填，建站方案 A 或 B；方案頁面可用 --pages 覆寫
      --pages          選填，逗號分隔的頁面清單，直接指定要開哪些頁
                        例：--pages rsvp,wall,cake
                        不給則預設開啟 rsvp,wall
@@ -54,9 +55,10 @@
                        （出席回覆、悄悄話信箱也都是靠這份名單才讀得到）
                        可重複給多次（新郎、新娘各一個）
                        沒設定的話，後台等於沒人進得去
-     --status         選填，draft／published／archived，預設 draft
+     --status         選填，draft／published／archived；方案 A／B 預設 published，未選方案預設 draft
      --rsvp-deadline  選填，RSVP 截止日 YYYY-MM-DD，預設同婚禮日期
      --rsvp-enabled   選填，true／false，預設 true
+     --rsvp-return-home 選填，送出回覆後是否顯示「回婚禮大廳」，on／off，預設 on
      --project        選填，覆寫 Firebase 專案 ID（預設用 GOOGLE_CLOUD_PROJECT
                        或 service account key 內的 project_id）
      --base           選填，印出來的網址前綴；預設用 .firebaserc 的專案組成
@@ -74,7 +76,7 @@ import { parseArgs } from 'node:util';
 import { initializeApp, applicationDefault } from 'firebase-admin/app';
 import { getFirestore, Timestamp, FieldValue } from 'firebase-admin/firestore';
 import { resolveBaseUrl } from './site-url.js';
-import { OPTIONAL_PAGES, ADMIN_PAGES, DEFAULT_PAGES, PAGE_LABELS, resolvePages } from './site-pages.js';
+import { OPTIONAL_PAGES, ADMIN_PAGES, DEFAULT_PAGES, PAGE_LABELS, SITE_PLANS, resolvePages } from './site-pages.js';
 import { TEMPLATES as TEMPLATE_DEFS, OPENINGS, BALLOON_PALETTES } from '../public/js/wed-model.js';
 
 /* ---------- 保留字黑名單 ---------- */
@@ -113,12 +115,14 @@ function parseCliArgs(argv) {
       'dress-code':  { type: 'string', default: '' },
       'gift-note':   { type: 'string', default: '' },
       'end-time':    { type: 'string' },
+      plan:          { type: 'string' },
       pages:         { type: 'string' },
       enable:        { type: 'string', multiple: true },
       disable:       { type: 'string', multiple: true },
-      status:        { type: 'string', default: 'draft' },
+      status:        { type: 'string' },
       'rsvp-deadline': { type: 'string' },
       'rsvp-enabled':  { type: 'string', default: 'true' },
+      'rsvp-return-home': { type: 'string', default: 'on' },
       project:       { type: 'string' },
       base:          { type: 'string' },
     },
@@ -182,6 +186,14 @@ function assertValidStatus(status) {
   }
 }
 
+function parseSwitch(raw, flag) {
+  const value = String(raw).trim().toLowerCase();
+  if (!['on', 'off'].includes(value)) {
+    throw new Error(`${flag} 只接受 on 或 off`);
+  }
+  return value === 'on';
+}
+
 /* ---------- 建站主流程 ---------- */
 async function createSite(values) {
   const slug = (values.slug || '').trim();
@@ -195,7 +207,9 @@ async function createSite(values) {
   if (!groomName) throw new Error('請用 --groom 指定新郎姓名');
   if (!brideName) throw new Error('請用 --bride 指定新娘姓名');
   if (!values.date) throw new Error('請用 --date 指定婚禮日期（YYYY-MM-DD）');
-  assertValidStatus(values.status);
+  const rsvpReturnHomeEnabled = parseSwitch(
+    values['rsvp-return-home'], '--rsvp-return-home',
+  );
 
   const timezone = values.timezone;
   const eventDate = parseDateTime(values.date, values.time, timezone, '--date');
@@ -206,7 +220,13 @@ async function createSite(values) {
     ? parseDateTime(values.date, values['end-time'], timezone, '--date')
     : null;
   const rsvpEnabled = values['rsvp-enabled'] !== 'false';
-  const pages = resolvePages(values);
+  const plan = Object.hasOwn(SITE_PLANS, values.plan) ? SITE_PLANS[values.plan] : null;
+  if (values.plan && !plan) {
+    throw new Error(`--plan「${values.plan}」無效，可用方案：${Object.keys(SITE_PLANS).join('、')}`);
+  }
+  const status = values.status || (plan ? 'published' : 'draft');
+  assertValidStatus(status);
+  const pages = resolvePages(values, plan?.pages || DEFAULT_PAGES);
 
   /* 新人的 Google 信箱：規則會拿它比對，決定誰進得了後台、讀得到悄悄話 */
   const ownerEmails = (values['owner-email'] || [])
@@ -225,7 +245,7 @@ async function createSite(values) {
   const siteData = {
     slug,
     ownerEmails,
-    status: values.status,
+    status,
     groomName,
     brideName,
     groomNameEn,
@@ -250,7 +270,12 @@ async function createSite(values) {
     giftNote: values['gift-note'] || '',
     rsvpDeadline: Timestamp.fromDate(rsvpDeadline),
     rsvpEnabled,
+    rsvpReturnHomeEnabled,
     pages,
+    ...(plan ? {
+      guestTagsEnabled: plan.guestTagsEnabled,
+      multiEventEnabled: plan.multiEventEnabled,
+    } : {}),
     createdAt: FieldValue.serverTimestamp(),
     updatedAt: FieldValue.serverTimestamp(),
   };
@@ -267,7 +292,7 @@ async function createSite(values) {
     });
   });
 
-  return { siteId: siteRef.id, slug, pages, owners: ownerEmails };
+  return { siteId: siteRef.id, slug, pages, owners: ownerEmails, plan: values.plan || '' };
 }
 
 /* ---------- CLI 進入點 ---------- */
@@ -280,7 +305,7 @@ async function main() {
   }
   initializeApp(initOptions);
 
-  const { siteId, slug, pages, owners } = await createSite(values);
+  const { siteId, slug, pages, owners, plan } = await createSite(values);
   /* 後台功能（seatingPlan）也在 pages 裡，但它不是一頁，分開印 */
   const on = OPTIONAL_PAGES.filter((k) => pages[k]);
   const adminOn = ADMIN_PAGES.filter((k) => pages[k]);
@@ -289,9 +314,15 @@ async function main() {
   console.log(`   siteId : ${siteId}`);
   console.log(`   slug   : ${slug}`);
   console.log(`   網址   : ${resolveBaseUrl(values.base)}/w/${slug}/`);
+  if (plan) console.log(`   方案   : ${plan}`);
   console.log(`   已開頁面 : 大廳（固定）${on.length ? '、' + on.join('、') : ''}`);
   if (adminOn.length) {
     console.log(`   後台功能 : ${adminOn.map((k) => PAGE_LABELS[k] || k).join('、')}`);
+  }
+  if (plan) {
+    const planFeatures = SITE_PLANS[plan];
+    console.log(`   賓客標籤 : ${planFeatures.guestTagsEnabled ? '開' : '關'}`);
+    console.log(`   多活動   : ${planFeatures.multiEventEnabled ? '開' : '關'}`);
   }
   if (owners.length) {
     console.log(`   後台可用 : ${owners.join('、')}`);

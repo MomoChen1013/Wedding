@@ -40,13 +40,27 @@ const LABELS = {
 function eventColumns(site) {
   const evs = (Array.isArray(site.events) ? site.events : [])
     .filter((e) => e && e.id && e.requiresRsvp !== false);
-  if (evs.length <= 1) return [];
-
+  const overrides = site.rsvpGuestTypesByEvent && typeof site.rsvpGuestTypesByEvent === 'object'
+    ? site.rsvpGuestTypesByEvent : {};
+  const enabled = (ev) => site.rsvpGuestTypesEnabled === true
+    && (ev.askCount === true
+      || (ev.askCount !== false && !['engagement', 'fetching'].includes(ev.type)))
+    && overrides[ev.id] !== false;
+  const countCols = (ev) => enabled(ev)
+    ? [[`ev:${ev.id}:adult`, `${ev.name || ev.id}・大人`],
+       [`ev:${ev.id}:child`, `${ev.name || ev.id}・小孩`]]
+    : [];
+  if (evs.length <= 1) {
+    if (!evs.length && Array.isArray(site.events)) return [];
+    const one = evs[0] || { id:'main', name:'婚宴', askCount:true };
+    return countCols(one);
+  }
   const cols = [];
   evs.forEach((ev) => {
     const name = ev.name || ev.id;
     cols.push([`ev:${ev.id}:go`, `${name}・出席`]);
     if (ev.askCount !== false) cols.push([`ev:${ev.id}:n`, `${name}・人數`]);
+    cols.push(...countCols(ev));
     if (ev.askMeal) cols.push([`ev:${ev.id}:veg`, `${name}・素食`]);
     (Array.isArray(ev.questions) ? ev.questions : []).forEach((q) => {
       if (q && q.id && q.label) cols.push([`ev:${ev.id}:q:${q.id}`, `${name}・${q.label}`]);
@@ -67,6 +81,8 @@ function eventResponseOf(d, eventId, primaryId) {
       going: hit.going === true,
       count: Math.max(0, Number(hit.count) || 0),
       veg: Math.max(0, Number(hit.veg) || 0),
+      adultCount: Number.isInteger(hit.adultCount) ? hit.adultCount : null,
+      childCount: Number.isInteger(hit.childCount) ? hit.childCount : null,
       answers: hit.answers && typeof hit.answers === 'object' ? hit.answers : {},
       tentative: false,
     };
@@ -78,6 +94,8 @@ function eventResponseOf(d, eventId, primaryId) {
     going,
     count: going ? Math.max(1, Number(d.guestCount) || 1) : 0,
     veg: going ? Math.max(0, Number(d.mealVeg) || 0) : 0,
+    adultCount: Number.isInteger(d.adultCount) ? d.adultCount : null,
+    childCount: Number.isInteger(d.childCount) ? d.childCount : null,
     answers: {},
     tentative: d.tentative === true,
   };
@@ -217,6 +235,8 @@ async function exportRsvps(values) {
         if (!res.going) return csvCell('');
         if (what === 'n') return csvCell(res.count);
         if (what === 'veg') return csvCell(res.veg);
+        if (what === 'adult') return csvCell(res.adultCount == null ? '未提供' : res.adultCount);
+        if (what === 'child') return csvCell(res.childCount == null ? '未提供' : res.childCount);
         const v = res.answers[qid];
         if (!v) return csvCell('');
         const q = ((evById.get(evId) || {}).questions || []).find((x) => x && x.id === qid);

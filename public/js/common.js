@@ -215,6 +215,13 @@ function rsvpConfig(){
        後台沒有這個開關，由我們在 Firebase Console 設定 rsvpGiftAttendingOnly，
        而且它不在 firestore.rules 新人可改的白名單內（和 guestTagsEnabled 同一層級）。 */
     giftAttendingOnly: d.rsvpGiftAttendingOnly === true,
+    /* 成人／小孩人數拆分由 Firebase 管理，不出現在新人後台。
+       全域開啟時預設套用所有活動；map 中明確設 false 的活動例外關閉。 */
+    guestTypesEnabled: d.rsvpGuestTypesEnabled === true,
+    guestTypesByEvent: d.rsvpGuestTypesByEvent
+      && typeof d.rsvpGuestTypesByEvent === 'object'
+      && !Array.isArray(d.rsvpGuestTypesByEvent)
+      ? d.rsvpGuestTypesByEvent : {},
     /* ---------- 基本問題（站台這一份）----------
        「出席人數／餐點分配／兒童座椅／飲食習慣補充」原則上是**每個活動自己**
        的設定（events[].ask*）。但站台還沒有 events[] 時，活動卡是
@@ -579,6 +586,9 @@ function eventAsks(ev){
   const cfg = rsvpConfig();
   const out = { ...ev };
   EVENT_ASK_KEYS.forEach(key => { out[key] = ev[key] !== false && cfg[key] !== false; });
+  out.askGuestTypes = cfg.guestTypesEnabled
+    && out.askCount
+    && cfg.guestTypesByEvent[ev.id] !== false;
   return out;
 }
 
@@ -640,6 +650,8 @@ function eventResponse(r, eventId){
       going:  hit.going === true,
       count:  Math.max(0, Number(hit.count) || 0),
       veg:    Math.max(0, Number(hit.veg) || 0),
+      adultCount: Number.isInteger(hit.adultCount) ? hit.adultCount : null,
+      childCount: Number.isInteger(hit.childCount) ? hit.childCount : null,
       note:   typeof hit.note === 'string' ? hit.note : '',
       answers: hit.answers && typeof hit.answers === 'object' ? hit.answers : {},
       /* 多活動的卡片沒有「視情況而定」，送出時頂層 tentative 一律是 false；
@@ -660,6 +672,8 @@ function eventResponse(r, eventId){
     going,
     count: going ? Math.max(1, Number(r.guestCount) || 1) : 0,
     veg:   going ? Math.max(0, Number(r.mealVeg) || 0) : 0,
+    adultCount: Number.isInteger(r.adultCount) ? r.adultCount : null,
+    childCount: Number.isInteger(r.childCount) ? r.childCount : null,
     note:  '',
     /* 只辦一場時，自訂題目的作答存在 events.main（那時還沒有真的活動 id）。
        之後新人開了多活動、婚宴落成真的一筆，題目 id 沒變，作答照樣對得回來 */
@@ -1084,7 +1098,10 @@ const DataStore = {
 
      heads／veg 只算會來的那些，單位是人（不是筆）。 */
   getEventStats(eventId){
-    const out = { total: this._rsvps.length, yes:0, no:0, pending:0, heads:0, veg:0 };
+    const out = {
+      total: this._rsvps.length, yes:0, no:0, pending:0, heads:0, veg:0,
+      adults:0, children:0,
+    };
     this._rsvps.forEach(r => {
       const res = eventResponse(r, eventId);
       if(!res || res.tentative){ out.pending++; return; }
@@ -1092,6 +1109,10 @@ const DataStore = {
       out.yes++;
       out.heads += res.count;
       out.veg   += res.veg;
+      if(res.adultCount != null && res.childCount != null) {
+        out.adults += res.adultCount;
+        out.children += res.childCount;
+      }
     });
     return out;
   },
@@ -1100,7 +1121,7 @@ const DataStore = {
      只有需要回覆的活動才進得來 —— 文訂、迎娶沒有人要回覆，
      列進去只會多兩排全是 0 的數字。 */
   getEventStatsTable(){
-    return rsvpEvents().map(ev => ({ event: ev, ...this.getEventStats(ev.id) }));
+    return rsvpEventsAsked().map(ev => ({ event: ev, ...this.getEventStats(ev.id) }));
   },
 
   /* ===== 後台儀表板用的統計 =====
@@ -1148,6 +1169,18 @@ const DataStore = {
     ];
     if(unset) mealSlices.push({ ...NA, value: unset });
     const meal = { total: meat + veg + unset, slices: mealSlices, unit:'位' };
+    const adultCount = going.reduce((n, res) =>
+      n + (res.adultCount == null || res.childCount == null ? 0 : res.adultCount), 0);
+    const childCount = going.reduce((n, res) =>
+      n + (res.adultCount == null || res.childCount == null ? 0 : res.childCount), 0);
+    const guestTypes = {
+      total: adultCount + childCount,
+      unit:'位',
+      slices:[
+        { key:'adult', label:'大人', value:adultCount },
+        { key:'child', label:'小孩', value:childCount },
+      ],
+    };
 
     /* 兒童座椅：需要／不需要，另外附上總張數 */
     let seatRows = 0, seats = 0;
@@ -1198,7 +1231,7 @@ const DataStore = {
     const gift = tally('gift', r => r.giftDelivery || null,
       rows.filter(r => r.giftDelivery || rsvpGiftOpenTo(r.relation, giftCfg, rsvpDeclined(r))));
 
-    return { attend, meal, child, card, gift };
+    return { attend, meal, child, guestTypes, card, gift };
   },
 
   /* ===== 單一活動的環狀圖 =====
@@ -1245,6 +1278,18 @@ const DataStore = {
     ];
     if(unset) mealSlices.push({ key:'na', label:'未填', value: unset });
     const meal = { total: meat + veg + unset, slices: mealSlices, unit:'位' };
+    const adultCount = going.reduce((n, res) =>
+      n + (res.adultCount == null || res.childCount == null ? 0 : res.adultCount), 0);
+    const childCount = going.reduce((n, res) =>
+      n + (res.adultCount == null || res.childCount == null ? 0 : res.childCount), 0);
+    const guestTypes = {
+      total: adultCount + childCount,
+      unit:'位',
+      slices:[
+        { key:'adult', label:'大人', value:adultCount },
+        { key:'child', label:'小孩', value:childCount },
+      ],
+    };
 
     /* 自訂題：單選以「筆」計、加上沒答的；複選一個人可以勾好幾個，
        改以「勾選次數」計，圓環才不會超過一圈 */
@@ -1268,7 +1313,7 @@ const DataStore = {
         return { q, total: going.length, slices };
       });
 
-    return { attend, meal, questions };
+    return { attend, meal, guestTypes, questions };
   },
 };
 
@@ -2157,7 +2202,7 @@ function buildFloating(){
 ============================================================ */
 const SCENE_BG_SOURCES = {
   wishes:  ['cover', 'gallery'],
-  gallery: ['gallery', 'cover'],
+  gallery: ['cover', 'gallery'],
   cake:    ['cakes', 'cover', 'gallery'],
 };
 

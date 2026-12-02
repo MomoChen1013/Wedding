@@ -157,9 +157,16 @@ sites/{siteId}
   rsvpShowGallery : boolean  # 首頁要不要放「Moments 相遇之間」（本來在邀請函上）
   rsvpShowStory   : boolean  # 舊欄位，前端已不再讀 —— 出席回覆那一頁不再放
                              # 兩人的故事（它只在大廳，有寫就出現）
+  rsvpReturnHomeEnabled: boolean # RSVP 送出後感謝卡是否顯示「回婚禮大廳」；
+                                 # 沒有這個欄位＝顯示，維持舊站台行為。
+                                 # 建站用 --rsvp-return-home on／off，建站後由 set-pages 修改
   # ↓ 賓客標籤（配合排桌次用）。總開關新人改不動，和 pages 一樣由我們設定
   guestTagsEnabled: boolean  # 這個站台要不要用標籤；沒有這個欄位＝關
   guestTags       : map[]    # 標籤庫，陣列順序即顯示順序（見下方說明）
+  # ↓ 大人／小孩人數拆分：只由 Firebase Console／Admin SDK 控制，新人後台不可修改
+  rsvpGuestTypesEnabled: boolean # 全站總開關；沒有或 false＝所有活動都不拆分
+  rsvpGuestTypesByEvent: map      # eventId → boolean；總開關開啟時預設全活動開啟，
+                                  # 個別活動存 false 可關閉；'main' 對應舊式單活動站台
   # ↓ 多活動（文訂／迎娶／證婚／婚宴／派對）。同樣分兩層開關
   multiEventEnabled: boolean # 這個站台能不能用多活動；沒有這個欄位＝關
                              # 新人改不動（規則白名單裡沒有），由我們用
@@ -186,6 +193,8 @@ sites/{siteId}
     attending     : boolean  # 只有「熱情出席」是 true
     tentative     : boolean  # 選填，true 代表「視情況而定」
     guestCount    : number   # 1–10
+    adultCount    : number   # 選填，大人數（0–10）；與 childCount 合計等於 guestCount
+    childCount    : number   # 選填，小孩數（0–10）；缺少表示拆分「未提供」
     relation      : string   # 選填，與新人的關係
                              #   'groom'|'bride'|'both'|'other'
     contactPhone  : string   # 選填，電話（≤30）
@@ -213,8 +222,10 @@ sites/{siteId}
     primaryEventId: string   # 選填，上面那些欄位在講哪一個活動（≤24）
     events        : map      # 選填，eventId → {
                              #   going(bool) count(int) veg(int)
+                             #   adultCount?(int) childCount?(int)
                              #   note(string) answers(map) }
-                             # ≤10 個 key；用 map 不用 list，
+                             #   adultCount + childCount = count；兩者缺少代表「未提供」
+                             #   ≤10 個 key；用 map 不用 list，
                              # 「同一個活動只有一筆回應」由結構本身保證
     createdAt     : timestamp
 
@@ -570,11 +581,16 @@ rsvpShowStory rsvpShowGallery guestTags events eventDate pagePublish
 - `message`、`dietaryNote`、`note` 為 string，長度 ≤ 300
 - `relation`／`cardType`／`cardDelivery`／`giftDelivery` 只收列舉值（見第 2 節）
 - `mealMeat`／`mealVeg`／`childSeat` 為 int，介於 0–10
+- 若頂層有 `adultCount`／`childCount`，必須同時提供、皆為 0–10 的整數，
+  且相加等於 `guestCount`；多活動的主要活動鏡像也會驗證合計。
+- 非主要活動的 `events[eventId]` 內層 map 不逐筆遍歷；
+  各活動拆分合計由 `js/rsvp-form.js` 送出前驗證。
 - `cardZip`／`giftZip` ≤ 10 字，`cardAddress`／`giftAddress` ≤ 200 字
 - `contactPhone` ≤ 30 字、`contactLine` ≤ 60 字、`contactEmail`／`cardEmail` ≤ 120 字
 - `createdAt` 必須等於 `request.time`（防止偽造時間）
 - `primaryEventId` ≤ 24 字；`events` 為 map，key 數 ≤ 10（見第 2 節）。
-  裡面每一筆的內容規則看不到，在 `js/rsvp-form.js` 送出前切好。
+  內層 map 不逐筆遍歷：主要活動拆分合計會再驗證一次，其餘活動的拆分
+  在 `js/rsvp-form.js` 送出前驗證。
   **`events` 刻意不是規則的判斷依據**（和 `tag` 不一樣）——
   `multiEventEnabled` 只決定後台看不看得到那個分頁，不決定資料收不收，
   這樣新人把多活動關掉時，已經送出的回覆不會突然變成不合法

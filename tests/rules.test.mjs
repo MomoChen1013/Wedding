@@ -192,6 +192,51 @@ describe('sites/{siteId}/rsvps/{rsvpId}', () => {
     );
   });
 
+  it('大人數可為 0，且大人與小孩合計必須等於總人數', async () => {
+    const db = testEnv.unauthenticatedContext().firestore();
+    await assertSucceeds(addDoc(
+      collection(db, `sites/${SITE_ID}/rsvps`),
+      validRsvpPayload({ adultCount: 0, childCount: 2 })
+    ));
+    await assertFails(addDoc(
+      collection(db, `sites/${SITE_ID}/rsvps`),
+      validRsvpPayload({ adultCount: 1, childCount: 0 })
+    ));
+    await assertFails(addDoc(
+      collection(db, `sites/${SITE_ID}/rsvps`),
+      validRsvpPayload({ adultCount: 0 })
+    ));
+  });
+
+  it('多活動主要活動的大人與小孩人數必須合計等於該活動人數', async () => {
+    await seedSite(SITE_ID, {
+      rsvpGuestTypesEnabled: true,
+      events: Array.from({ length:10 }, (_, i) => ({
+        id:`event-${i}`, type:'reception', requiresRsvp:true,
+      })),
+    });
+    const db = testEnv.unauthenticatedContext().firestore();
+    const events = Object.fromEntries(Array.from({ length:10 }, (_, i) => [
+      `event-${i}`,
+      { going:true, count:2, adultCount:0, childCount:2, veg:0, note:'', answers:{} },
+    ]));
+    await assertSucceeds(addDoc(
+      collection(db, `sites/${SITE_ID}/rsvps`),
+      validRsvpPayload({
+        adultCount:0, childCount:2, primaryEventId:'event-9', events,
+      })
+    ));
+    await assertFails(addDoc(
+      collection(db, `sites/${SITE_ID}/rsvps`),
+      validRsvpPayload({
+        adultCount:0,
+        childCount:2,
+        primaryEventId:'event-9',
+        events: { ...events, 'event-9':{ ...events['event-9'], childCount:1 } },
+      })
+    ));
+  });
+
   it('已過 rsvpDeadline 的站台，RSVP 寫入會被拒絕', async () => {
     await seedSite(SITE_ID, {
       rsvpDeadline: Timestamp.fromDate(new Date(Date.now() - 24 * 3600 * 1000)),
@@ -1373,6 +1418,12 @@ describe('sites 的大廳文案更新', () => {
     await assertFails(updateDoc(doc(db, `sites/${SITE_ID}`), { pages: { wall: false } }));
     await assertFails(updateDoc(doc(db, `sites/${SITE_ID}`), {
       rsvpDeadline: Timestamp.fromDate(new Date('2099-01-01')),
+    }));
+    await assertFails(updateDoc(doc(db, `sites/${SITE_ID}`), {
+      rsvpGuestTypesEnabled: true,
+    }));
+    await assertFails(updateDoc(doc(db, `sites/${SITE_ID}`), {
+      rsvpGuestTypesByEvent: { reception:false },
     }));
     await assertFails(updateDoc(doc(db, `sites/${SITE_ID}`), { slug: 'someone-else' }));
     /* 合法欄位夾帶一個不合法的，也整筆擋下 */

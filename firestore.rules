@@ -593,10 +593,25 @@ service cloud.firestore {
        「選了郵寄就一定要有地址」這種跨欄位的商業邏輯
        在 js/rsvp-form.js 送出前先擋好（規則語言寫得出來，
        但寫進去等於把表單邏輯複製一份，日後兩邊會走鐘）。 */
+    function validRsvpEventSplit(eventMap, eventId) {
+      let response = eventMap.get(eventId, {});
+      return (!('adultCount' in response) && !('childCount' in response))
+        || (('adultCount' in response) && ('childCount' in response)
+            && response.adultCount is int && response.adultCount >= 0
+            && response.childCount is int && response.childCount >= 0
+            && response.count is int && response.count >= 0 && response.count <= 10
+            && response.adultCount + response.childCount == response.count);
+    }
+
+    function validPrimaryRsvpEventSplit(data) {
+      return !('events' in data) || !('primaryEventId' in data)
+        || validRsvpEventSplit(data.events, data.primaryEventId);
+    }
+
     function isValidRsvp(data, siteId) {
       let s = site(siteId);
       return data.keys().hasOnly([
-             'name', 'attending', 'guestCount', 'dietaryNote', 'message', 'createdAt',
+             'name', 'attending', 'guestCount', 'adultCount', 'childCount', 'dietaryNote', 'message', 'createdAt',
              'icon', 'tentative', 'meal', 'relation', 'mealMeat', 'mealVeg', 'childSeat',
              'contactPhone', 'contactLine', 'contactEmail',
              'cardType', 'cardDelivery', 'cardZip', 'cardAddress', 'cardEmail',
@@ -607,6 +622,12 @@ service cloud.firestore {
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 40
         && data.attending is bool
         && data.guestCount is int && data.guestCount >= 1 && data.guestCount <= 10
+        && ((!('adultCount' in data) && !('childCount' in data))
+            || (data.attending == true
+                && ('adultCount' in data) && ('childCount' in data)
+                && data.adultCount is int && data.adultCount >= 0 && data.adultCount <= 10
+                && data.childCount is int && data.childCount >= 0 && data.childCount <= 10
+                && data.adultCount + data.childCount == data.guestCount))
         && data.dietaryNote is string && data.dietaryNote.size() <= 300
         && data.message is string && data.message.size() <= 300
         && data.createdAt == request.time
@@ -643,6 +664,7 @@ service cloud.firestore {
            在 js/rsvp-form.js 送出前先切好。 */
         && (!('primaryEventId' in data) || isStr(data.primaryEventId, 24))
         && (!('events' in data) || (data.events is map && data.events.size() <= 10))
+        && validPrimaryRsvpEventSplit(data)
         && sitePublished(siteId)
         && s.rsvpEnabled == true
         && request.time <= s.rsvpDeadline;

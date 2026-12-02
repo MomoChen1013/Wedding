@@ -838,12 +838,30 @@ node scripts/create-site.js \
 | `--gift-note` | | 禮金說明 |
 | `--end-time` | | 婚宴結束時間 `HH:mm`（加入行事曆用），預設開始後 3 小時 |
 | `--owner-email` | | 新人的 Google 信箱，**新人後台要靠它登入**；可重複給多次 |
-| `--status` | | `draft`／`published`／`archived`，**預設 `draft`** |
+| `--status` | | `draft`／`published`／`archived`；A／B 方案預設 `published`，未選方案預設 `draft` |
 | `--rsvp-deadline` | | RSVP 截止日 `YYYY-MM-DD`，預設同婚禮日期 |
 | `--rsvp-enabled` | | `true`／`false`，預設 `true` |
+| `--rsvp-return-home` | | 送出回覆後是否顯示「回婚禮大廳」按鈕，`on`／`off`，預設 `on` |
+| `--plan` | | 建站方案 `A`／`B`；方案頁面可用 `--pages` 覆寫 |
 | `--pages` | | 逗號分隔，直接指定要開哪些頁。不給則預設 `rsvp,wall` |
 | `--enable` | | 在預設之外加開某頁；**可重複給多次** |
 | `--disable` | | 關掉某頁；**可重複給多次** |
+
+方案內容：
+
+| 方案 | 開啟頁面／後台功能 | 額外開關 | 建站狀態 |
+|---|---|---|---|
+| A | `rsvp`、`wall`、`draw`、`exhibition`、`seating` | 賓客標籤關、多活動關 | `published` |
+| B | A 方案＋`letter`、`quiz`、`butler`、`seatingPlan` | 賓客標籤開、多活動開 | `published` |
+
+```bash
+# 選擇 A 或 B；--pages 可以覆寫該方案的頁面清單
+node scripts/create-site.js --plan A ...
+node scripts/create-site.js --plan B ...
+```
+
+方案 A／B 建站時狀態預設為 `published`；可用 `--status` 明確覆寫。未指定 `--plan` 時，
+維持原本的預設頁面設定與 `draft` 狀態。
 
 ### 頁面開關
 
@@ -964,6 +982,9 @@ npm run set-pages -- --slug ginny-one-20260919 --enable butler
 
 # 打開／關掉「入場登入」（賓客要不要先報上名來，**預設是關的**）
 npm run set-pages -- --slug ginny-one-20260919 --entry-login on
+
+# 關掉／打開邀請函送出回覆後的「回婚禮大廳」按鈕（預設顯示）
+npm run set-pages -- --slug ginny-one-20260919 --rsvp-return-home off
 ```
 
 也可以直接去 Firebase Console → Firestore → 該筆 `sites` 文件 → `pages` 欄位
@@ -1204,7 +1225,9 @@ npm run set-pages -- --slug ginny-one-20260919 \
 > **那一頁只剩出席回覆**：地點、交通、Dress Code、禮金、兩人的故事與「相遇之間」
 > 都只出現在首頁，出席表單不再放第二次 —— 會拿到那個連結的人是來回覆的，
 > 那幾塊擺在表單前面只會把要填的東西往下推。
-> 賓客送出之後，結果卡上有「**回婚禮大廳**」與「**進入時光展**」兩個出口。
+> 賓客送出之後，結果卡預設有「**回婚禮大廳**」與「**進入時光展**」兩個出口。
+> 「回婚禮大廳」可在建站時用 `--rsvp-return-home off` 關掉，或建站後用
+> `npm run set-pages -- --slug {slug} --rsvp-return-home off` 修改；舊站台未設定時維持顯示。
 > 照片的開關在「婚禮資訊 → 06 你們的故事」（它現在是首頁上自己的一段，
 > 見〈Moments 相遇之間〉）；照片本身放在素材資料夾（見〈素材資料夾〉），
 > 後台不能自己上傳。
@@ -1791,8 +1814,8 @@ public/assets/{slug}/seating/
 它就是這場婚禮本身。藏在一張卡後面，等於要賓客先猜到裡面有東西才看得到。
 
 所以它是首頁上**自己的一段**（`Moments／相遇之間`，排在兩人的故事之後、
-倒數之前）：兩欄錯落往下走，捲到哪一張才載哪一張，進到畫面裡才淡入 ＋
-往上浮一小段，同一批進來的依序錯開。點任何一張原地放大。
+倒數之前）：兩欄瀑布流保留照片原始比例、不裁切，捲到哪一張才載哪一張，
+進到畫面裡才淡入 ＋往上浮一小段，同一批進來的依序錯開。點任何一張原地放大。
 
 開關在「婚禮資訊 → **06 你們的故事**」的「照片集（相遇之間）」那一區，**按下去就存**
 （欄位沿用 `rsvpShowGallery`，已經關掉的站台不會因為搬家又被打開）；
@@ -2209,7 +2232,7 @@ npm run sync-assets -- --init --slug ginny-one-20260919
 ```
 public/assets/{slug}/
 ├─ cover.jpg          封面大圖（各頁的背景）
-├─ share.jpg          社群分享縮圖的來源（選填；沒放就用 cover）
+├─ share.jpg          只作社群分享縮圖來源（選填；沒放就用 cover 合成）
 ├─ og.jpg             ⚙️ 合成好的社群縮圖，由 build-og 產生，不要手改
 ├─ lobby.jpg          首頁固定背景（圖片）
 ├─ lobby.mp4          首頁固定背景（影片，選填；放了就優先用影片）

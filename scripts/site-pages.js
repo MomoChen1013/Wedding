@@ -75,6 +75,23 @@ export const DEFAULT_PAGES = [
   'rsvp', 'wall', 'draw', 'exhibition', 'seating', 'seatingPlan',
 ];
 
+/* 建站方案：方案指定頁面與額外管理開關；create-site 可用 --pages 覆寫頁面清單。 */
+export const SITE_PLANS = {
+  A: {
+    pages: ['rsvp', 'wall', 'draw', 'exhibition', 'seating'],
+    guestTagsEnabled: false,
+    multiEventEnabled: false,
+  },
+  B: {
+    pages: [
+      'rsvp', 'wall', 'draw', 'exhibition', 'seating',
+      'letter', 'quiz', 'butler', 'seatingPlan',
+    ],
+    guestTagsEnabled: true,
+    multiEventEnabled: true,
+  },
+};
+
 /* 給人看的名稱，印在 CLI 訊息裡 */
 export const PAGE_LABELS = {
   /* 出席回覆的網址是 /w/{slug}/invitation（婚禮資訊與表單在同一頁），

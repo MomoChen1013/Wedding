@@ -90,6 +90,9 @@ name          string  ≤40   必填
 attending     bool          只有「熱情出席」是 true
 tentative     bool          true 代表「視情況而定」（此時 attending=false）
 guestCount    int    1–10   含填表人的總人數
+adultCount / childCount
+              int    0–10   選用拆分；兩者同時提供且合計等於 guestCount，
+                            adultCount 可以是 0；未提供時顯示「未提供」，不推定全為大人
 relation      string        groom | bride | both | other | ''
 tag           string ≤40    賓客自選的那一個標籤 id（單選、選填）
 contactPhone / contactLine / contactEmail
@@ -389,6 +392,8 @@ events         : map    ≤10    新增。eventId → {
                                  going  : bool          會不會參加
                                  count  : int   0–10    這個活動的出席人數
                                  veg    : int   0–10    素食人數（只有需要的活動才問）
+                                 adultCount?: int 0–10  大人數；與 childCount 合計等於 count
+                                 childCount?: int 0–10  小孩數；兩欄缺少代表「未提供」
                                  note   : string ≤200   這個活動的備註
                                  answers: map   ≤3      Event 自訂題目的作答（見 4.3）
                                }
@@ -403,7 +408,8 @@ events         : map    ≤10    新增。eventId → {
   "primaryEventId": "ev_reception",
   "events": {
     "ev_ceremony":   { "going": false, "count": 0, "veg": 0, "note": "", "answers": {} },
-    "ev_reception":  { "going": true,  "count": 2, "veg": 1, "note": "", "answers": {} },
+    "ev_reception":  { "going": true,  "count": 2, "veg": 1,
+                       "adultCount": 1, "childCount": 1, "note": "", "answers": {} },
     "ev_afterparty": { "going": true,  "count": 2, "veg": 0, "note": "",
                        "answers": { "q_shuttle": "yes" } }
   }
@@ -411,6 +417,15 @@ events         : map    ≤10    新增。eventId → {
 ```
 
 注意 `events['ev_reception']` 與頂層欄位是**鏡像**的。
+
+大人／小孩拆分由站台 Firebase 欄位 `rsvpGuestTypesEnabled` 總控；
+總開關為 `true` 時活動預設開啟，`rsvpGuestTypesByEvent[eventId] = false` 可例外關閉，
+`main` 對應沒有活動清單的舊式站台。這些旗標只由 Firebase Console／Admin SDK 控制，
+新人後台不可修改。舊回覆保留原狀，缺少拆分欄位時顯示「未提供」，不推定全為大人。
+排桌仍依總人數安排座位，每桌另統計已知小孩數和拆分未提供數；手動賓客可填大人／小孩，
+並須符合兩者合計等於總人數，大人數可為 0。
+表單會逐活動驗證拆分合計；Firestore Rules 會驗證頂層與主要活動鏡像，
+非主要活動的內層 map 不逐筆遍歷。
 
 ### 4.3 Event-specific questions（選配）
 
@@ -971,7 +986,7 @@ info-card
 
 出席回覆 (rsvp)
   ├ 出席回覆總覽   既有大數字 ＋ 環狀圖，★ 上方加一張「各活動出席統計」表
-  ├ 回覆           既有表格，★ 加活動篩選 chips ＋ 各活動欄位
+  ├ 回覆           既有表格，★ 活動→出席→分類→標籤的層級篩選 ＋ 各活動欄位
   ├ 表單設定       既有，★ 多活動時上方多一段「每個活動各自要問的」（見 6.3）
   ├ 賓客名單       ★ Phase 5：invites ＋ per-event 勾選 ＋ 複製專屬連結
   └ 設定賓客標籤   既有
@@ -1249,9 +1264,11 @@ After Party         58        21       63           —
 
 ### 6.5 回覆名單
 
-- 頂部加一排活動篩選 chips（沿用 `.ad-chips`）：`全部｜證婚｜婚宴｜After Party`
+- 篩選依序為活動、出席、分類、標籤；後續選項會依前面條件更新可用項目與筆數。
+  單一活動時不顯示活動篩選。
 - 表格：多活動時，「出席回應」那一欄換成 N 個小欄（每個活動一欄，
-  值是 `✓ 2` / `✗` / `—`）。既有的人數／葷／素欄位繼續顯示**主要活動**的數字
+  值是 `✓ 2` / `✗` / `—`）。活動欄已有總人數時隱藏重複的總人數欄；
+  分類欄至少容納五個中文字。
 - 詳細抽屜（`rsvpDrawerHtml`）加一段「各活動出席」，逐條列出
 - CSV：`rsvpCsvColumns()` 動態多出 N 欄（`{活動名}出席`、`{活動名}人數`），
   `scripts/export-rsvps.js` 同步（欄位定義兩邊本來就要對齊）

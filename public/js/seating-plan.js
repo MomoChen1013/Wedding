@@ -296,17 +296,21 @@
     const list = DataStore.getRSVPs().map((r) => {
       const m = plan.meta[r.id] || {};
       const status = DataStore.rsvpStatus(r);
+      const sourceCount = Number(r.guestCount) || 1;
       const derived = derivedTagIds(r);
       const ids = [...new Set([...tagIdsOfRsvp(r), ...derived])];
       /* 無法出席的人預設不佔位子；真的要留位就在抽屜裡自己填人數 */
       const baseCount = status === 'no' ? 0 : (Number(r.guestCount) || 1);
+      const count = m.count != null ? m.count : baseCount;
+      const splitValid = Number.isInteger(r.adultCount) && Number.isInteger(r.childCount)
+        && r.adultCount + r.childCount === sourceCount && count === sourceCount;
       return {
         id: r.id,
         src: 'rsvp',
         code: m.code || codeCache[r.id] || '',
         name: r.name || '（沒有名字）',
         cat:  m.cat != null && m.cat !== '' ? m.cat : (RELATION_TEXT[r.relation] || ''),
-        count: m.count != null ? m.count : baseCount,
+        count,
         rsvp: m.rsvp || status,
         tagIds: ids,
         tagNames: ids.map(guestTagName).filter(Boolean),
@@ -318,6 +322,8 @@
         /* 這兩個是回覆裡問到的實際數字，比「整筆算一個人」準得多 */
         veg: Number(r.mealVeg) || 0,
         seats: m.seats != null ? Number(m.seats) : (Number(r.childSeat) || 0),
+        adultCount: splitValid ? r.adultCount : null,
+        childCount: splitValid ? r.childCount : null,
         /* 新人自己設定的素食人數。null ＝沒設過，那就照回覆與標籤推（見 vegOf）。
            舊資料存的是 meal:'veg'|'meat'（整筆葷或整筆素），一併帶著讓 vegOf 換算 */
         vegN: m.vegN != null ? Number(m.vegN) : null,
@@ -329,6 +335,9 @@
     Object.entries(plan.meta).forEach(([id, m]) => {
       if (m.src !== 'manual') return;
       const ids = (m.tags || []).filter((t) => guestTagName(t));
+      const count = Number(m.count) || 0;
+      const splitValid = Number.isInteger(m.adultCount) && Number.isInteger(m.childCount)
+        && m.adultCount + m.childCount === count;
       list.push({
         id,
         src: 'manual',
@@ -336,7 +345,7 @@
         code: m.code || '',
         name: m.name || '（沒有名字）',
         cat: m.cat || '',
-        count: Number(m.count) || 0,
+        count,
         rsvp: m.rsvp || 'yes',
         tagIds: ids,
         tagNames: ids.map(guestTagName).filter(Boolean),
@@ -345,6 +354,8 @@
         got: m.got === true,
         veg: 0,
         seats: Number(m.seats) || 0,
+        adultCount: splitValid ? m.adultCount : null,
+        childCount: splitValid ? m.childCount : null,
         vegN: m.vegN != null ? Number(m.vegN) : null,
         meal: m.meal || '',
         since: 0,
@@ -1448,9 +1459,15 @@
   /* 一桌的素食人數與兒童椅張數。桌卡上的提醒與匯出的排桌表共用同一份算法，
      兩邊才不會出現「畫面上 3 位素食、Excel 裡 2 位」這種對不起來的數字。 */
   function tableNeeds(rows) {
+    const knownKids = rows.reduce((n, g) =>
+      n + (g.childCount == null ? 0 : Math.min(Math.max(0, Number(g.count) || 0), g.childCount)), 0);
+    const unknownSplit = rows.reduce((n, g) =>
+      n + (g.adultCount == null || g.childCount == null ? Math.max(0, Number(g.count) || 0) : 0), 0);
     return {
       veg:   rows.reduce((n, g) => n + vegOf(g), 0),
       seats: rows.reduce((n, g) => n + seatsOf(g), 0),
+      kids: knownKids,
+      splitUnknown: unknownSplit,
       hold:  rows.reduce((n, g) => n + (g.rsvp === 'maybe' ? (Number(g.count) || 0) : 0), 0),
     };
   }
@@ -1463,19 +1480,16 @@
     const out = [];
 
     const vegSp = SPECIAL_TAGS.find((sp) => sp.key === 'veg');
-    const { veg, seats, hold } = tableNeeds(rows);
+    const { veg, seats, kids, splitUnknown, hold } = tableNeeds(rows);
     if (veg) out.push(`${vegSp.icon} ${veg} 位素食`);
     if (seats) out.push(`🪑 ${seats} 個兒童椅`);
+    if (kids || splitUnknown) {
+      out.push(`👶 小朋友 ${kids} 位${splitUnknown ? `・另 ${splitUnknown} 位未提供` : ''}`);
+    }
     /* 保留席：還沒確認會不會來的人也佔著位子。
        和素食、兒童椅並排，因為它們是同一種東西 ——
        「這一桌要跟飯店講的話」。 */
     if (hold) out.push(`🔖 ${hold} 個保留席`);
-
-    /* 有小孩但沒要兒童椅的，另外算一筆，才不會和上面那個重複數 */
-    const kidSp = SPECIAL_TAGS.find((sp) => sp.key === 'kid');
-    const kids = rows.reduce((n, g) =>
-      n + (has(g, kidSp) && !g.seats ? g.count : 0), 0);
-    if (kids) out.push(`${kidSp.icon} ${kids} 位兒童`);
 
     /* 剩下這兩種回覆裡沒有數字可用，只能整筆算 */
     ['a11y', 'vip'].forEach((key) => {
@@ -2347,6 +2361,27 @@
       + (from == null ? '' : `（出席回覆填 素 ${from}）`);
   }
 
+  function syncManualAgeCounts(changedId) {
+    if (!curGuest || curGuest.src !== 'manual') return;
+    const adultEl = $('spGuestAdults');
+    const childEl = $('spGuestKids');
+    const count = clampInt($('spGuestCount').value, 0, 30, 0);
+    if (changedId === 'spGuestCount') {
+      if (!adultEl.value.trim() || !childEl.value.trim()) return;
+      const kids = Math.min(count, clampInt(childEl.value, 0, 30, 0));
+      childEl.value = String(kids);
+      adultEl.value = String(count - kids);
+      return;
+    }
+
+    const value = changedId === 'spGuestAdults' ? adultEl : childEl;
+    const other = changedId === 'spGuestAdults' ? childEl : adultEl;
+    if (!value.value.trim()) return;
+    const selected = Math.min(count, clampInt(value.value, 0, 30, 0));
+    value.value = String(selected);
+    other.value = String(count - selected);
+  }
+
   /* 「會不會來」底下那一行。兩句都只在該講的時候出現，不常駐佔一行。 */
   function syncRsvpNote() {
     const el = $('spGuestRsvpNote');
@@ -2403,6 +2438,11 @@
     $('spGuestCat').innerHTML = chipPickHtml('spGuestCat', catOptions(g.cat), g.cat || '');
 
     $('spGuestCount').value = g.count;
+    $('spGuestAgeRow').hidden = g.src !== 'manual';
+    $('spGuestAdults').value = g.src === 'manual' && g.adultCount != null
+      ? String(g.adultCount) : '';
+    $('spGuestKids').value = g.src === 'manual' && g.childCount != null
+      ? String(g.childCount) : '';
     $('spGuestSeats').value = g.seats;
     $('spGuestGift').value = g.gift;
     $('spGuestGot').checked = g.got;
@@ -2450,6 +2490,26 @@
       patch.name = $('spGuestNameInput').value.trim().slice(0, 40);
       patch.tags = tagIds;
       if (!patch.name) { toast('姓名不能是空的', true); return; }
+      const adultValue = $('spGuestAdults').value.trim();
+      const childValue = $('spGuestKids').value.trim();
+      if (!!adultValue !== !!childValue) {
+        toast('大人與小孩人數要一起填寫', true);
+        return;
+      }
+      if (!adultValue) {
+        patch.adultCount = null;
+        patch.childCount = null;
+      } else {
+        const adults = Number(adultValue);
+        const children = Number(childValue);
+        if (!Number.isInteger(adults) || !Number.isInteger(children)
+            || adults < 0 || children < 0 || adults + children !== patch.count) {
+          toast('大人數與小孩數合計必須等於人數', true);
+          return;
+        }
+        patch.adultCount = adults;
+        patch.childCount = children;
+      }
     }
 
     /* 桌位不在這個彈窗裡改 —— 外面就改得動（拖曳、卡片上的「⇄」、
@@ -2500,7 +2560,7 @@
     mutate(() => {
       plan.meta[id] = {
         id, src:'manual', name: name.slice(0, 40), code:'', cat:'',
-        count: 1, tags: [], rsvp:'yes', note:'',
+        count: 1, adultCount:1, childCount:0, tags: [], rsvp:'yes', note:'',
       };
     });
     openGuest(id);
@@ -2568,6 +2628,8 @@
         t ? (t.name || '') : '',
         g.name,
         g.count,
+        g.adultCount == null ? '未提供' : g.adultCount,
+        g.childCount == null ? '未提供' : g.childCount,
         RSVP_TEXT[g.rsvp],
         g.tagNames.join('／'),
         g.note || '',
@@ -2575,19 +2637,19 @@
     });
   }
 
-  const EXPORT_HEAD = ['類別', '編號', '桌號', '桌名', '賓客姓名', '人數', 'RSVP', 'Tags', '備註'];
+  const EXPORT_HEAD = ['類別', '編號', '桌號', '桌名', '賓客姓名', '人數', '大人', '小孩', 'RSVP', 'Tags', '備註'];
 
   /* 桌位排桌表：依桌位分組，每桌最後補一列小計。
      素食與兒童椅要按桌算 —— 婚宴當天要跟飯店講的就是
      「第 3 桌兩份素食、一張兒童椅」，總表上的一個大數字幫不上忙。
      算法和桌卡上的提醒共用 tableNeeds()，兩邊不會對不起來。 */
-  const TABLE_SHEET_HEAD = ['姓名', '人數', '素食', '兒童椅', '備註'];
+  const TABLE_SHEET_HEAD = ['姓名', '人數', '素食', '兒童椅', '小孩', '拆分未提供', '備註'];
 
   function exportTableBlock(rows, title, list, tailNote) {
     const seated = sortGuests(list);
     const heads = seated.reduce((n, g) => n + (Number(g.count) || 0), 0);
-    const { veg, seats } = tableNeeds(seated);
-    rows.push([title, '', '', '', '']);
+    const { veg, seats, kids, splitUnknown } = tableNeeds(seated);
+    rows.push([title, '', '', '', '', '', '']);
     rows.push(TABLE_SHEET_HEAD.slice());
     /* 保留席跟在姓名後面（「王大明（保留席）」）。
        這張表沒有 RSVP 欄，而印出來交給宴會廳的人必須看得出
@@ -2595,11 +2657,14 @@
        賓客明細那一張本來就有 RSVP 欄，不用再標一次。 */
     seated.forEach((g) => rows.push([
       g.rsvp === 'maybe' ? `${g.name}（${RSVP_TEXT.maybe}）` : g.name,
-      g.count, vegOf(g) || '', seatsOf(g) || '', g.note || '',
+      g.count, vegOf(g) || '', seatsOf(g) || '',
+      g.childCount == null ? '未提供' : g.childCount,
+      g.adultCount == null || g.childCount == null ? g.count : 0,
+      g.note || '',
     ]));
     /* 0 也要寫出來 —— 空白讀起來像「還沒算」，0 才是「這桌不用」 */
-    rows.push(['小計', heads, veg, seats, tailNote || '']);
-    rows.push(['', '', '', '', '']);
+    rows.push(['小計', heads, veg, seats, kids, splitUnknown, tailNote || '']);
+    rows.push(['', '', '', '', '', '', '']);
   }
 
   function exportTableRows() {
@@ -2617,7 +2682,7 @@
     const all = sortGuests(guests);
     const total = tableNeeds(all);
     rows.push(['全部合計', all.reduce((n, g) => n + (Number(g.count) || 0), 0),
-      total.veg, total.seats, `共 ${sortedTables().length} 桌`]);
+      total.veg, total.seats, total.kids, total.splitUnknown, `共 ${sortedTables().length} 桌`]);
     return rows;
   }
 
@@ -3335,6 +3400,9 @@
        所以手打和按鈕走同一條路。 */
     guestMask.addEventListener('input', (e) => {
       if (e.target.id === 'spGuestCount' || e.target.id === 'spGuestVeg') syncGuestNums();
+      if (['spGuestCount', 'spGuestAdults', 'spGuestKids'].includes(e.target.id)) {
+        syncManualAgeCounts(e.target.id);
+      }
       if (e.target.id === 'spGuestNote') paintNote();
     });
     guestMask.addEventListener('change', (e) => {
@@ -3417,7 +3485,7 @@
     });
     $('spExportCsvTable').addEventListener('click', () => {
       downloadCsv('seating-tables',
-        ['桌位／姓名', '人數', '素食', '兒童椅', '備註'], exportTableRows());
+        ['桌位／姓名', ...TABLE_SHEET_HEAD], exportTableRows());
       toast('已匯出桌位排桌表');
     });
 

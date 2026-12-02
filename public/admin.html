@@ -903,6 +903,12 @@
 
         <!-- 出席只有四顆、而且不會再多，所以固定排成一行（放不下就左右滑），
              不要為了四顆按鈕折成兩排 -->
+        <div class="ad-filterbar-row" id="adRsvpEventRow" hidden>
+          <span class="ad-filterbar-lab">活動</span>
+          <div class="ad-chips ad-chips-oneline" id="adRsvpEventChips"
+               role="group" aria-label="依活動篩選回覆"></div>
+        </div>
+
         <div class="ad-filterbar-row">
           <span class="ad-filterbar-lab">出席</span>
           <div class="ad-chips ad-chips-oneline" id="adRsvpChips">
@@ -911,6 +917,12 @@
             <button class="ad-chip" type="button" data-filter="maybe">視情況而定</button>
             <button class="ad-chip" type="button" data-filter="no">無法出席</button>
           </div>
+        </div>
+
+        <div class="ad-filterbar-row">
+          <span class="ad-filterbar-lab">分類</span>
+          <div class="ad-chips ad-chips-oneline" id="adRsvpRelationChips"
+               role="group" aria-label="依親友分類篩選"></div>
         </div>
 
         <!-- 標籤篩選：由 js/admin.js 依標籤庫產生（最後一顆是「設定標籤 ↗」）；
@@ -2881,6 +2893,29 @@
                      min="0" max="30" step="1" inputmode="numeric">
               <button class="ad-stepper-btn" type="button" data-delta="1" aria-label="人數加 1">＋</button>
             </div>
+          </div>
+        </div>
+
+        <div class="sp-frow" id="spGuestAgeRow" hidden>
+          <span class="sp-frow-lab">大人／小孩</span>
+          <div class="sp-frow-ctl">
+            <div class="sp-frow-ctl-row">
+              <label class="sp-frow-lab" for="spGuestAdults">大人</label>
+              <div class="ad-stepper" data-stepper="spGuestAdults">
+                <button class="ad-stepper-btn" type="button" data-delta="-1" aria-label="大人人數減 1">−</button>
+                <input class="ad-input ad-stepper-input" id="spGuestAdults" type="number"
+                       min="0" max="30" step="1" inputmode="numeric">
+                <button class="ad-stepper-btn" type="button" data-delta="1" aria-label="大人人數加 1">＋</button>
+              </div>
+              <label class="sp-frow-lab" for="spGuestKids">小孩</label>
+              <div class="ad-stepper" data-stepper="spGuestKids">
+                <button class="ad-stepper-btn" type="button" data-delta="-1" aria-label="小孩人數減 1">−</button>
+                <input class="ad-input ad-stepper-input" id="spGuestKids" type="number"
+                       min="0" max="30" step="1" inputmode="numeric">
+                <button class="ad-stepper-btn" type="button" data-delta="1" aria-label="小孩人數加 1">＋</button>
+              </div>
+            </div>
+            <div class="sp-frow-note">兩者合計須等於人數；調整其中一項時會同步調整另一項。</div>
           </div>
         </div>
 

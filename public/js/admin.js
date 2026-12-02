@@ -1941,6 +1941,8 @@ const rsvpListEl   = document.getElementById('adRsvpList');
 const rsvpFilterEl = document.getElementById('adRsvpFilter');
 const rsvpChartsEl = document.getElementById('adRsvpCharts');
 let rsvpFilter = 'all';
+let rsvpEventFilter = 'all';
+let rsvpRelationFilter = 'all';
 /* 標籤篩選：'all'＝不篩、'none'＝一個標籤都沒有、其他就是標籤 id */
 let rsvpTagFilter = 'all';
 const rsvpPager = pagerState('rsvp');
@@ -1961,18 +1963,31 @@ function rsvpTagIds(r){
   return [...new Set(all)].filter(id => guestTagName(id));
 }
 
+function rsvpStatusForEvent(r, eventId = rsvpEventFilter){
+  if(eventId === 'all') return DataStore.rsvpStatus(r);
+  const res = eventResponse(r, eventId);
+  if(!res || res.tentative) return 'maybe';
+  return res.going ? 'yes' : 'no';
+}
+
+function rsvpCandidates({ status = false, relation = false, tag = false } = {}){
+  return DataStore.getRSVPs().filter(r => {
+    if(rsvpFilter !== 'all' && status
+       && rsvpStatusForEvent(r) !== rsvpFilter) return false;
+    if(rsvpRelationFilter !== 'all' && relation
+       && r.relation !== rsvpRelationFilter) return false;
+    if(guestTagsOn() && rsvpTagFilter !== 'all' && tag){
+      const ids = rsvpTagIds(r);
+      if(rsvpTagFilter === 'none' ? ids.length > 0 : !ids.includes(rsvpTagFilter)) return false;
+    }
+    return true;
+  });
+}
+
 function visibleRsvps(){
   const q = normKey(rsvpFilterEl.value);
   const tagsOn = guestTagsOn();
-  return DataStore.getRSVPs().filter(r => {
-    if(rsvpFilter !== 'all' && DataStore.rsvpStatus(r) !== rsvpFilter) return false;
-
-    if(tagsOn && rsvpTagFilter !== 'all'){
-      const ids = rsvpTagIds(r);
-      if(rsvpTagFilter === 'none'){ if(ids.length) return false; }
-      else if(!ids.includes(rsvpTagFilter)) return false;
-    }
-
+  return rsvpCandidates({ status:true, relation:true, tag:true }).filter(r => {
     if(!q) return true;
     /* 標籤名字也吃得到搜尋，「大學同學」打進去就找得到那一群 */
     const tagText = tagsOn ? rsvpTagIds(r).map(guestTagName).join(' ') : '';
@@ -2076,6 +2091,7 @@ function renderEventStats(){
   if(!rows.length){ evStatsEl.hidden = true; evStatsEl.innerHTML = ''; return; }
 
   const anyHeads = rows.some(r => r.event.askCount);
+  const anyGuestTypes = rows.some(r => r.event.askGuestTypes);
   evStatsEl.hidden = false;
   evStatsEl.innerHTML = `
     <h3 class="ad-evstats-title">各活動出席統計</h3>
@@ -2089,7 +2105,8 @@ function renderEventStats(){
         <th class="is-num">已確認</th>
         <th class="is-num">待回覆</th>
         <th class="is-num">無法出席</th>
-        ${anyHeads ? '<th class="is-num">人數</th>' : ''}
+        ${anyHeads ? '<th class="is-num">總人數</th>' : ''}
+        ${anyGuestTypes ? '<th class="is-num">大人</th><th class="is-num">小孩</th>' : ''}
       </tr></thead>
       <tbody>${rows.map(r => `
         <tr>
@@ -2102,6 +2119,10 @@ function renderEventStats(){
           <td class="is-num">${r.no}</td>
           ${anyHeads ? `<td class="is-num">${
             r.event.askCount ? `${r.heads} 位` : '<span class="ad-td-empty">—</span>'}</td>` : ''}
+          ${anyGuestTypes ? (r.event.askGuestTypes ? `
+            <td class="is-num">${r.adults} 位</td>
+            <td class="is-num">${r.children} 位</td>`
+            : '<td class="is-num"><span class="ad-td-empty">—</span></td><td class="is-num"><span class="ad-td-empty">—</span></td>') : ''}
         </tr>`).join('')}
       </tbody>
     </table></div>`;
@@ -2169,6 +2190,8 @@ function eventChartCards(ev, c, cfg){
   return [
     { ...e.attend, title:`出席・${ev.name}`, hint:'依回覆筆數' },
     ev.askMeal ? { ...e.meal, title:'飲食', hint:'依這一場的出席人數' } : null,
+    ev.askGuestTypes ? { ...e.guestTypes, title:'大人／小孩・' + ev.name,
+      hint:'依出席人數' } : null,
     ...e.questions.map(x => ({ ...x, title: x.q.label,
       hint: x.q.kind === 'multi' ? '可複選・依勾選次數' : '依這一場的出席筆數' })),
     isPrimary && ev.askChildSeat ? { ...c.child, title:'兒童座椅',
@@ -2227,7 +2250,12 @@ function renderRsvpCharts(state){
   /* 自訂的選擇題各一張（簡答題不做統計，只出現在明細與 CSV） */
   const one = singleQuestions().length ? singleRsvpEvent() : null;
   if(one){
-    DataStore.getEventCharts(one).questions.forEach(x => cards.push({ ...x, title: x.q.label,
+    const eventCharts = DataStore.getEventCharts(one);
+    if(one.askGuestTypes){
+      cards.push({ ...eventCharts.guestTypes, title:`大人／小孩・${one.name}`,
+        hint:'依出席人數' });
+    }
+    eventCharts.questions.forEach(x => cards.push({ ...x, title: x.q.label,
       hint: x.q.kind === 'multi' ? '可複選・依勾選次數' : '依出席筆數' }));
   }
   rsvpChartsEl.innerHTML = cards.map(donutCard).join('');
@@ -2296,6 +2324,7 @@ function renderRsvps(){
   renderEventStats();
   renderRsvpCharts(total ? '' : 'empty');
 
+  renderRsvpFilterOptions();
   const all = visibleRsvps();
   renderRsvpFilterSum(all.length, total);
   setPageSub('adRsvpPageSub', all.length === total
@@ -2353,7 +2382,15 @@ const rsvpFilterSumTxt = document.getElementById('adRsvpFilterSumText');
 
 function renderRsvpFilterSum(shown, total){
   const bits = [];
+  if(rsvpEventFilter !== 'all'){
+    const ev = rsvpEvents().find(item => item.id === rsvpEventFilter);
+    if(ev) bits.push(ev.name);
+  }
   if(rsvpFilter !== 'all') bits.push(RSVP_LABEL[rsvpFilter]);
+  if(rsvpRelationFilter !== 'all'){
+    const relation = RSVP_OPTIONS.relation.find(([key]) => key === rsvpRelationFilter);
+    if(relation) bits.push(relation[1]);
+  }
   if(guestTagsOn() && rsvpTagFilter !== 'all'){
     bits.push(rsvpTagFilter === 'none' ? '沒有標籤' : `標籤「${guestTagName(rsvpTagFilter)}」`);
   }
@@ -2366,13 +2403,72 @@ function renderRsvpFilterSum(shown, total){
   rsvpFilterSumEl.hidden = false;
 }
 
+function filterChip(label, key, selected, attr, count, disabled = false){
+  return `<button class="ad-chip${key === selected ? ' is-on' : ''}" type="button"
+      data-${attr}="${escapeHtml(key)}"${disabled ? ' disabled' : ''}
+      aria-pressed="${key === selected ? 'true' : 'false'}">${escapeHtml(label)}${count == null ? '' : ` <small>${count}</small>`}</button>`;
+}
+
+function renderRsvpFilterOptions(){
+  const allRows = DataStore.getRSVPs();
+  const events = rsvpEventsAsked();
+  const eventRow = document.getElementById('adRsvpEventRow');
+  const eventChips = document.getElementById('adRsvpEventChips');
+  eventRow.hidden = events.length <= 1;
+  if(events.length > 1){
+    if(rsvpEventFilter !== 'all' && !events.some(ev => ev.id === rsvpEventFilter)){
+      rsvpEventFilter = 'all';
+    }
+    const opts = [['all', '全部活動'], ...events.map(ev => [ev.id, ev.name])];
+    eventChips.innerHTML = opts.map(([key, name]) =>
+      filterChip(name, key, rsvpEventFilter, 'event-filter')).join('');
+  }else{
+    rsvpEventFilter = 'all';
+    eventChips.innerHTML = '';
+  }
+
+  const statusCounts = Object.fromEntries(['yes','maybe','no'].map(key => [key, 0]));
+  allRows.forEach(r => { statusCounts[rsvpStatusForEvent(r)]++; });
+  if(rsvpFilter !== 'all' && !statusCounts[rsvpFilter]) rsvpFilter = 'all';
+  document.querySelectorAll('#adRsvpChips [data-filter]').forEach(chip => {
+    const key = chip.dataset.filter;
+    const labels = {
+      all:'全部', yes:'熱情出席',
+      maybe: rsvpEventFilter === 'all' ? '視情況而定' : '待回覆',
+      no:'無法出席',
+    };
+    chip.classList.toggle('is-on', key === rsvpFilter);
+    chip.setAttribute('aria-pressed', String(key === rsvpFilter));
+    chip.textContent = labels[key];
+    if(key !== 'all'){
+      chip.disabled = statusCounts[key] === 0;
+      chip.innerHTML = `${escapeHtml(chip.textContent)} <small>${statusCounts[key]}</small>`;
+    }else{
+      chip.disabled = false;
+    }
+  });
+
+  const relationRows = rsvpCandidates({ status:true });
+  const relationCounts = Object.fromEntries(RSVP_OPTIONS.relation.map(([key]) => [key, 0]));
+  relationRows.forEach(r => {
+    if(r.relation in relationCounts) relationCounts[r.relation]++;
+  });
+  const relationChips = document.getElementById('adRsvpRelationChips');
+  if(rsvpRelationFilter !== 'all' && !relationCounts[rsvpRelationFilter]) rsvpRelationFilter = 'all';
+  relationChips.innerHTML = filterChip('全部分類', 'all', rsvpRelationFilter, 'relation-filter')
+    + RSVP_OPTIONS.relation.map(([key, label]) =>
+      filterChip(label, key, rsvpRelationFilter, 'relation-filter',
+        relationCounts[key], relationCounts[key] === 0)).join('');
+
+  renderRsvpTagChips();
+}
+
 document.getElementById('adRsvpFilterClear').addEventListener('click', ()=>{
   rsvpFilter = 'all';
+  rsvpEventFilter = 'all';
+  rsvpRelationFilter = 'all';
   rsvpTagFilter = 'all';
   rsvpFilterEl.value = '';
-  document.querySelectorAll('#adRsvpChips .ad-chip')
-    .forEach(c => c.classList.toggle('is-on', c.dataset.filter === 'all'));
-  renderRsvpTagChips();
   rsvpPager.page = 1;
   renderRsvps();
 });
@@ -2402,7 +2498,11 @@ function evCellText(r, ev){
   const res = eventResponse(r, ev.id);
   if(!res || res.tentative) return '<span class="ad-td-empty">—</span>';
   if(!res.going) return '<span class="ad-ev-no">✗</span>';
-  return ev.askCount ? `✓ ${res.count}` : '✓';
+  if(!ev.askCount) return '✓';
+  if(!ev.askGuestTypes) return `✓ ${res.count}`;
+  const adults = res.adultCount == null ? '未提供' : res.adultCount;
+  const children = res.childCount == null ? '未提供' : res.childCount;
+  return `✓ ${res.count}<br><small>大人 ${adults}・小孩 ${children}</small>`;
 }
 
 /* 空的格子畫一條短破折號，不要留成一片空白讓人以為是漏讀 */
@@ -2418,15 +2518,19 @@ function rsvpTableHtml(list){
      捲到「喜餅」那一欄時還看得到現在讀的是誰 */
   /* 多活動時每個活動一欄（✓ 2／✗／—），
      「出席回應」那一欄講的仍然是主要活動，維持既有語意 */
-  const evCols = rsvpEvents().length > 1 ? rsvpEvents() : [];
+  const allEvs = rsvpEventsAsked();
+  const evCols = allEvs.length > 1 ? allEvs : [];
+  const singleAgeSplit = allEvs.length <= 1 && !!(allEvs[0] && allEvs[0].askGuestTypes);
+  const showTotalCount = !evCols.some(ev => ev.askCount);
   const head = [
     '<th class="is-name">姓名</th>',
     col.tags ? `<th>標籤<button class="ad-th-link" type="button" id="adRsvpTagSetupHead">設定標籤</button></th>` : '',
     '<th>出席回應</th>',
     ...evCols.map(ev => `<th class="is-num">${escapeHtml(ev.name)}</th>`),
-    '<th>分類</th>',
+    '<th class="is-relation">分類</th>',
     col.contact ? '<th>聯絡資訊</th>' : '',
-    '<th class="is-num">人數</th>',
+    showTotalCount ? '<th class="is-num">總人數</th>' : '',
+    singleAgeSplit ? '<th class="is-num">大人</th><th class="is-num">小孩</th>' : '',
     '<th class="is-num">葷</th>',
     '<th class="is-num">素</th>',
     '<th class="is-num">兒童椅</th>',
@@ -2485,9 +2589,12 @@ function rsvpTableHtml(list){
       ${tagCell}
       <td><span class="ad-tag ad-tag-${st}">${RSVP_LABEL[st]}</span></td>
       ${evCols.map(ev => `<td class="is-num">${evCellText(r, ev)}</td>`).join('')}
-      ${td(escapeHtml(rsvpLabel('relation', r.relation)))}
+      <td class="is-relation">${escapeHtml(rsvpLabel('relation', r.relation)) || '<span class="ad-td-empty">—</span>'}</td>
       ${col.contact ? td(stack(contacts, [])) : ''}
-      ${td(going ? String(Number(r.guestCount) || 1) : '', 'is-num')}
+      ${showTotalCount ? td(going ? String(Number(r.guestCount) || 1) : '', 'is-num') : ''}
+      ${singleAgeSplit ? `
+        ${td(going ? (Number.isInteger(r.adultCount) ? String(r.adultCount) : '未提供') : '', 'is-num')}
+        ${td(going ? (Number.isInteger(r.childCount) ? String(r.childCount) : '未提供') : '', 'is-num')}` : ''}
       ${td(going ? String(Number(r.mealMeat) || 0) : '', 'is-num')}
       ${td(going ? String(Number(r.mealVeg) || 0) : '', 'is-num')}
       ${td(going && Number(r.childSeat) > 0 ? String(Number(r.childSeat)) : '', 'is-num')}
@@ -2543,6 +2650,7 @@ function rsvpDrawerHtml(r){
   const st = DataStore.rsvpStatus(r);
   const going = st === 'yes';
   const t = rsvpTime(r);
+  const primary = rsvpEventsAsked().find(ev => ev.id === primaryEventId());
 
   const contacts = [
     r.contactPhone && `電話　${r.contactPhone}`,
@@ -2569,6 +2677,10 @@ function rsvpDrawerHtml(r){
       ${rsvpDrawerRow('出席回應', `<span class="ad-tag ad-tag-${st}">${RSVP_LABEL[st]}</span>`)}
       ${rsvpDrawerRow('分類', escapeHtml(rsvpLabel('relation', r.relation)))}
       ${going ? rsvpDrawerRow('人數', `${Number(r.guestCount) || 1} 位`, true) : ''}
+      ${going && primary && primary.askGuestTypes
+        ? rsvpDrawerRow('大人／小孩',
+          `大人 ${Number.isInteger(r.adultCount) ? r.adultCount : '未提供'}・小孩 ${Number.isInteger(r.childCount) ? r.childCount : '未提供'}・合計 ${Number(r.guestCount) || 1} 位`, true)
+        : ''}
       ${going ? rsvpDrawerRow('葷／素',
           `葷 ${Number(r.mealMeat) || 0}　素 ${Number(r.mealVeg) || 0}`, true) : ''}
       ${going && Number(r.childSeat) > 0
@@ -2589,6 +2701,9 @@ function rsvpDrawerHtml(r){
         const ans = !res || res.tentative ? '還沒回覆'
           : (res.going ? (ev.askCount ? `會參加・${res.count} 位` : '會參加') : '無法參加');
         const extras = res && res.going ? [
+          ev.askGuestTypes
+            ? `大人 ${res.adultCount == null ? '未提供' : res.adultCount}・小孩 ${res.childCount == null ? '未提供' : res.childCount}・合計 ${res.count} 位`
+            : '',
           ev.askMeal && res.veg ? `素食 ${res.veg} 位` : '',
           res.note ? res.note : '',
           ...ev.questions.map(q => {
@@ -2656,6 +2771,7 @@ function refreshRsvpDrawer(){
 ============================================================ */
 function rsvpCardsHtml(list){
   const col = rsvpColumns();
+  const primary = rsvpEventsAsked().find(ev => ev.id === primaryEventId());
 
   return `<ul class="ad-rcards">${list.map(r => {
     const st = DataStore.rsvpStatus(r);
@@ -2665,6 +2781,9 @@ function rsvpCardsHtml(list){
     const keyBits = going
       ? [
           `${Number(r.guestCount) || 1} 位`,
+          primary && primary.askGuestTypes
+            ? `大人 ${Number.isInteger(r.adultCount) ? r.adultCount : '未提供'}・小孩 ${Number.isInteger(r.childCount) ? r.childCount : '未提供'}`
+            : '',
           `葷 ${Number(r.mealMeat) || 0}／素 ${Number(r.mealVeg) || 0}`,
           Number(r.childSeat) > 0 ? `兒童椅 ${Number(r.childSeat)}` : '',
         ].filter(Boolean).join('・')
@@ -2695,6 +2814,15 @@ function rsvpCardsHtml(list){
       ? `<div class="ad-rcard-row"><span>${name}</span><b>${escapeHtml(value)}</b></div>` : '';
 
     const rest = [
+      rsvpEventsAsked().length > 1 ? row('各活動', rsvpEventsAsked().map(ev => {
+        const res = eventResponse(r, ev.id);
+        if(!res || res.tentative) return `${ev.name}：還沒回覆`;
+        if(!res.going) return `${ev.name}：無法參加`;
+        const split = ev.askGuestTypes
+          ? `・大人 ${res.adultCount == null ? '未提供' : res.adultCount}／小孩 ${res.childCount == null ? '未提供' : res.childCount}`
+          : '';
+        return `${ev.name}：${res.count} 位${split}`;
+      }).join('\n')) : '',
       row('分類', rsvpLabel('relation', r.relation)),
       row('聯絡', contacts),
       row('飲食習慣', r.dietaryNote || ''),
@@ -2879,8 +3007,28 @@ document.getElementById('adRsvpChips').addEventListener('click', (e)=>{
   const chip = e.target.closest('.ad-chip');
   if(!chip) return;
   rsvpFilter = chip.dataset.filter;
-  document.querySelectorAll('#adRsvpChips .ad-chip')
-    .forEach(c => c.classList.toggle('is-on', c === chip));
+  rsvpRelationFilter = 'all';
+  rsvpTagFilter = 'all';
+  rsvpPager.page = 1;
+  renderRsvps();
+});
+
+document.getElementById('adRsvpEventChips').addEventListener('click', e => {
+  const chip = e.target.closest('[data-event-filter]');
+  if(!chip || chip.disabled) return;
+  rsvpEventFilter = chip.dataset.eventFilter;
+  rsvpFilter = 'all';
+  rsvpRelationFilter = 'all';
+  rsvpTagFilter = 'all';
+  rsvpPager.page = 1;
+  renderRsvps();
+});
+
+document.getElementById('adRsvpRelationChips').addEventListener('click', e => {
+  const chip = e.target.closest('[data-relation-filter]');
+  if(!chip || chip.disabled) return;
+  rsvpRelationFilter = chip.dataset.relationFilter;
+  rsvpTagFilter = 'all';
   rsvpPager.page = 1;
   renderRsvps();
 });
@@ -2963,10 +3111,20 @@ function evCsvColumns(){
   /* 只有一場：只多出自訂題目那幾欄（沒有自訂題目就和改版前逐字相同） */
   if(evs.length <= 1){
     const one = singleRsvpEvent();
-    return singleQuestions().map(q => ({ key:`q_${q.id}`, label:q.label, val:(r)=>{
+    const splitColumns = one && one.askGuestTypes ? [
+      { key:`ev_${one.id}_adult`, label:`${one.name}・大人`, val:(r)=>{
+        const res = eventResponse(r, one.id);
+        return res && res.going ? (res.adultCount == null ? '未提供' : res.adultCount) : '';
+      } },
+      { key:`ev_${one.id}_child`, label:`${one.name}・小孩`, val:(r)=>{
+        const res = eventResponse(r, one.id);
+        return res && res.going ? (res.childCount == null ? '未提供' : res.childCount) : '';
+      } },
+    ] : [];
+    return [...splitColumns, ...singleQuestions().map(q => ({ key:`q_${q.id}`, label:q.label, val:(r)=>{
       const res = eventResponse(r, one.id);
       return questionAnswerText(q, res && res.answers ? res.answers[q.id] : '');
-    } }));
+    } }))];
   }
   const out = [];
   evs.forEach(ev => {
@@ -2980,6 +3138,20 @@ function evCsvColumns(){
         const res = eventResponse(r, ev.id);
         return res && res.going && !res.tentative ? res.count : '';
       } });
+    }
+    if(ev.askGuestTypes){
+      out.push(
+        { key:`ev_${ev.id}_adult`, label:`${ev.name}・大人`, val:(r)=>{
+          const res = eventResponse(r, ev.id);
+          return res && res.going && !res.tentative
+            ? (res.adultCount == null ? '未提供' : res.adultCount) : '';
+        } },
+        { key:`ev_${ev.id}_child`, label:`${ev.name}・小孩`, val:(r)=>{
+          const res = eventResponse(r, ev.id);
+          return res && res.going && !res.tentative
+            ? (res.childCount == null ? '未提供' : res.childCount) : '';
+        } },
+      );
     }
     if(ev.askMeal){
       out.push({ key:`ev_${ev.id}_veg`, label:`${ev.name}・素食`, val:(r)=>{
@@ -4441,9 +4613,20 @@ function renderRsvpTagChips(){
     ? [{ id:'all', name:'全部標籤' }, ...list, { id:'none', name:'沒有標籤' }]
     : [];
 
+  const candidates = rsvpCandidates({ status:true, relation:true });
+  const counts = Object.fromEntries([...list.map(t => [t.id, 0]), ['none', 0]]);
+  candidates.forEach(r => {
+    const ids = rsvpTagIds(r);
+    if(!ids.length) counts.none++;
+    ids.forEach(id => { if(id in counts) counts[id]++; });
+  });
+  if(rsvpTagFilter !== 'all' && rsvpTagFilter !== 'none'
+     && !(rsvpTagFilter in counts)) rsvpTagFilter = 'all';
+  if(rsvpTagFilter !== 'all' && counts[rsvpTagFilter] === 0) rsvpTagFilter = 'all';
+
   tagChipsEl.innerHTML = chips
-    .map(c => `<button class="ad-chip${c.id === rsvpTagFilter ? ' is-on' : ''}" type="button"
-             data-tag="${escapeHtml(c.id)}">${escapeHtml(c.name)}</button>`).join('')
+    .map(c => filterChip(c.name, c.id, rsvpTagFilter, 'tag',
+      c.id === 'all' ? null : counts[c.id], c.id !== 'all' && counts[c.id] === 0)).join('')
     + `<button class="ad-chip ad-chip-link" type="button" data-tag-setup="1">設定標籤 ↗</button>`;
   syncTagChipsClamp();
 }
@@ -4483,6 +4666,7 @@ tagChipsEl.addEventListener('click', (e)=>{
   const chip = e.target.closest('.ad-chip');
   if(!chip) return;
   if(chip.dataset.tagSetup){ location.hash = 'guestTags'; return; }
+  if(chip.disabled) return;
   rsvpTagFilter = chip.dataset.tag;
   rsvpPager.page = 1;
   renderRsvpTagChips();

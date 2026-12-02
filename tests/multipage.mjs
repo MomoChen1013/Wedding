@@ -1711,8 +1711,11 @@ console.log('\n[14] 新人後台');
 /* ---------- 後台的出席回覆名單 ---------- */
 console.log('\n[14b] 後台看得到出席回覆');
 {
+  const siteRef = adb.collection('sites').doc(siteIds[SLUG]);
+  await siteRef.update({ multiEventEnabled:true, events:MULTI_EVENTS });
+  try{
   /* 前面的測試已經從表單送出過回覆，這裡以資料庫的實際內容為準 */
-  const snap = await adb.collection('sites').doc(siteIds[SLUG]).collection('rsvps').get();
+  const snap = await siteRef.collection('rsvps').get();
   const rows = snap.docs.map((d) => d.data());
   const expectHead = rows
     .filter((r) => r.attending === true)
@@ -1746,8 +1749,11 @@ console.log('\n[14b] 後台看得到出席回覆');
      這裡要驗的是「標題是不是這五個」，所以讀 textContent。 */
   const chartTitles = (await page.locator('#adRsvpCharts .ad-donut-title').allTextContents())
     .map((t) => t.replace(/依.*$|共需.*$/s, '').trim());
-  ok('五張環狀圖：出席、飲食、兒童座椅、喜帖、喜餅',
-    chartTitles.join(',') === '出席,飲食,兒童座椅,喜帖,喜餅',
+  ok('多活動圖表顯示目前活動及婚禮共用統計',
+    chartTitles.length === 5 && chartTitles[0] === '出席・婚宴'
+      && chartTitles.includes('飲食') && chartTitles.includes('兒童座椅')
+      && chartTitles.some(t => t.startsWith('喜帖'))
+      && chartTitles.some(t => t.startsWith('喜餅')),
     chartTitles.join(','));
   ok('環狀圖有畫出色塊',
     (await page.locator('#adRsvpCharts .ad-donut-seg').count()) > 0,
@@ -1790,6 +1796,12 @@ console.log('\n[14b] 後台看得到出席回覆');
     ['姓名', '出席回應', '分類', '聯絡資訊', '葷', '素', '喜帖', '喜餅', '備註', '填表時間']
       .every((h) => heads.includes(h)),
     heads.join('｜'));
+  ok('多活動表格不重複顯示總人數欄',
+    !heads.includes('總人數') && heads.includes('婚宴'),
+    heads.join('｜'));
+  ok('分類欄至少容納五個中文字',
+    await page.$eval('#adRsvpList th.is-relation',
+      (el) => parseFloat(getComputedStyle(el).minWidth) >= 5 * parseFloat(getComputedStyle(el).fontSize)));
   ok('表頭是 sticky（捲動時留在上面）',
     await page.$eval('#adRsvpList thead th', (el) => getComputedStyle(el).position === 'sticky'));
   ok('表格橫向捲在自己的框裡，不會把整頁撐開',
@@ -1805,10 +1817,28 @@ console.log('\n[14b] 後台看得到出席回覆');
   ok('狀態 chips 與搜尋框在同一組篩選列',
     await page.$eval('#adRsvpChips', (el) => !!el.closest('.ad-filterbar'))
       && await page.$eval('#adRsvpFilter', (el) => !!el.closest('.ad-filterbar')));
+  ok('多活動篩選依序提供活動、出席與分類',
+    !(await page.$eval('#adRsvpEventRow', (el) => el.hidden))
+      && await page.$eval('#adRsvpEventChips', (el) => !!el.querySelector('[data-event-filter]'))
+      && await page.$eval('#adRsvpRelationChips', (el) => !!el.querySelector('[data-relation-filter="groom"]')));
+
+  await page.click('#adRsvpEventChips [data-event-filter="ev_reception"]');
+  await page.click('#adRsvpChips [data-filter="yes"]');
+  await page.click('#adRsvpRelationChips [data-relation-filter="groom"]');
+  await page.waitForTimeout(150);
+  const scopedRows = await page.$$eval('#adRsvpList tbody tr', (els) =>
+    els.map((el) => ({ event:el.cells[4]?.textContent.trim(), relation:el.cells[6]?.textContent.trim() })));
+  ok('活動→出席→男方親友篩選逐層套用',
+    scopedRows.length > 0 && scopedRows.every(r => r.event.startsWith('✓') && r.relation === '男方親友'),
+    `${scopedRows.length} 筆`);
+  await page.click('#adRsvpFilterClear');
 
   ok('後台無 console 錯誤', realErrors(errors).length === 0,
     realErrors(errors).slice(0, 2).join(' | '));
   await page.close();
+  }finally{
+    await siteRef.update({ multiEventEnabled:false, events:[] });
+  }
 }
 {
   /* 刪除一筆重複的回覆：要連過兩關，第二關還要打字 */

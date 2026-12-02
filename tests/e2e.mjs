@@ -83,6 +83,7 @@ const SEED = {
     rsvpMailEnabled: false,
     rsvpDigitalCardEnabled: false,
     rsvpGiftRelations: ['groom'],
+    rsvpReturnHomeEnabled: false,
     rsvpDeadline: future(30), rsvpEnabled: true, ownerEmail: '',
   },
   /* 出席的人才有喜餅（rsvpGiftAttendingOnly，只能在 Firebase 設定）：
@@ -533,6 +534,14 @@ console.log('\n[5b] 新人關掉郵寄');
   ok('喜餅只開給男方時，女方親友看不到', !(await page.isVisible('#giftBox')));
   await page.click('#relationRow .choice[data-val="groom"]');
   ok('喜餅只開給男方時，男方親友看得到', await page.isVisible('#giftBox'));
+
+  await fillRsvp(page, { name: '不顯示回首頁按鈕', relation: 'groom' });
+  await page.click('#submitBtn');
+  await page.waitForSelector('#thanksCard:visible', { timeout: 8000 });
+  const nextLinks = await page.$$eval('#tkNext a',
+    (els) => els.map((e) => `${e.textContent.trim()}＝${new URL(e.href).pathname}`));
+  ok('設定關閉時不顯示「回婚禮大廳」',
+    !nextLinks.some((t) => t === '回婚禮大廳＝/w/no-mail/'), nextLinks.join('、'));
   await page.close();
 }
 

@@ -144,8 +144,17 @@
     const bits = [];
 
     if(ev.askCount){
-      bits.push(`<label class="rf-label">包含你，共幾位出席？</label>
-        ${stepper(p + 'head', '位')}`);
+      if(ev.askGuestTypes){
+        bits.push(`<label class="rf-label">大人與小孩各幾位？</label>
+        <div class="rf-split">
+          <div class="rf-split-item"><span class="rf-split-name">大人</span>${stepper(p + 'adult', '位')}</div>
+          <div class="rf-split-item"><span class="rf-split-name">小孩</span>${stepper(p + 'kid', '位')}</div>
+        </div>
+        <div class="rf-hint" id="${p}headHint"></div>`);
+      }else{
+        bits.push(`<label class="rf-label">包含你，共幾位出席？</label>
+          ${stepper(p + 'head', '位')}`);
+      }
     }
     if(ev.askMeal){
       bits.push(`<label class="rf-label">餐點分配 <small>（依出席人數分配）</small></label>
@@ -340,9 +349,15 @@
        和改版前一樣，不會突然少掉人數與餐點 */
     const one = oneEvent(evs);
     const detailBits = !multi ? [
-      one.askCount ? `
+      one.askCount ? (one.askGuestTypes ? `
+      <label class="rf-label">大人與小孩各幾位？</label>
+      <div class="rf-split">
+        <div class="rf-split-item"><span class="rf-split-name">大人</span>${stepper('adult', '位')}</div>
+        <div class="rf-split-item"><span class="rf-split-name">小孩</span>${stepper('kid', '位')}</div>
+      </div>
+      <div class="rf-hint" id="headHint"></div>` : `
       <label class="rf-label">包含你，共幾位出席？</label>
-      ${stepper('head', '位')}` : '',
+      ${stepper('head', '位')}`) : '',
       one.askMeal ? `
       <label class="rf-label">餐點分配 <small>（依出席人數分配）</small></label>
       <div class="rf-split">
@@ -484,6 +499,8 @@ ${memoBlock}
       relation: null,       // groom | bride | both | other
       tag: null,            // 新人開放的標籤 id（單選、選填）
       head: 1,
+      adults: 1,
+      kids: 0,
       veg: 0,               // 葷食人數 = head - veg
       childSeat: 0,
       card: null,           // paper | digital | none
@@ -542,6 +559,34 @@ ${memoBlock}
        賓客才不會分配出一個和人數對不上的組合 */
     function syncCounts() {
       if(multi) return;      /* 多活動時人數在各張活動卡上，這裡沒有東西可以同步 */
+      if(one.askGuestTypes){
+        state.adults = clamp(state.adults, 0, MAX.guest);
+        state.kids = clamp(state.kids, 0, MAX.guest - state.adults);
+        state.head = state.adults + state.kids;
+        state.veg = clamp(state.veg, 0, state.head);
+        state.childSeat = clamp(state.childSeat, 0, state.head);
+        const set = (id, v) => { const el = $(id); if (el) el.textContent = v; };
+        const dis = (id, v) => { const el = $(id); if (el) el.disabled = v; };
+        set('adultNum', state.adults);
+        set('kidNum', state.kids);
+        set('headHint', `共 ${state.head} 位（大人 ${state.adults}・小孩 ${state.kids}）`);
+        dis('adultMinus', state.adults <= 0);
+        dis('adultPlus', state.head >= MAX.guest);
+        dis('kidMinus', state.kids <= 0);
+        dis('kidPlus', state.head >= MAX.guest);
+        const meat = state.head - state.veg;
+        set('meatNum', meat);
+        set('vegNum', state.veg);
+        set('childNum', state.childSeat);
+        set('mealHint', `葷食 ${meat} 位・素食 ${state.veg} 位，共 ${state.head} 位`);
+        dis('meatMinus', meat <= 0);
+        dis('meatPlus', meat >= state.head);
+        dis('vegMinus', state.veg <= 0);
+        dis('vegPlus', state.veg >= state.head);
+        dis('childMinus', state.childSeat <= 0);
+        dis('childPlus', state.childSeat >= state.head);
+        return;
+      }
       state.head = clamp(state.head, 1, MAX.guest);
       state.veg = clamp(state.veg, 0, state.head);
       state.childSeat = clamp(state.childSeat, 0, state.head);
@@ -568,7 +613,12 @@ ${memoBlock}
 
     /* 這幾個只有單一活動的表單才有；多活動時它們掛在各自的活動卡上 */
     if(!multi){
-      wireStepper('head', (d) => { state.head += d; syncCounts(); });
+      if(one.askGuestTypes){
+        wireStepper('adult', (d) => { state.adults += d; syncCounts(); });
+        wireStepper('kid', (d) => { state.kids += d; syncCounts(); });
+      }else{
+        wireStepper('head', (d) => { state.head += d; syncCounts(); });
+      }
       /* 葷食加一 = 素食減一（總數固定） */
       wireStepper('meat', (d) => { state.veg -= d; syncCounts(); });
       wireStepper('veg', (d) => { state.veg += d; syncCounts(); });
@@ -719,7 +769,7 @@ ${memoBlock}
 
     function initEvState(){
       evs.forEach(ev => {
-        evState[ev.id] = { going:null, head:1, veg:0, child:0, answers:{} };
+        evState[ev.id] = { going:null, head:1, adults:1, kids:0, veg:0, child:0, answers:{} };
       });
     }
     initEvState();
@@ -733,7 +783,13 @@ ${memoBlock}
     function syncEvCounts(ev){
       const st = evState[ev.id];
       const p = `ev_${ev.id}_`;
-      st.head  = clamp(st.head, 1, MAX.guest);
+      if(ev.askGuestTypes){
+        st.adults = clamp(st.adults, 0, MAX.guest);
+        st.kids = clamp(st.kids, 0, MAX.guest - st.adults);
+        st.head = st.adults + st.kids;
+      }else{
+        st.head = clamp(st.head, 1, MAX.guest);
+      }
       st.veg   = clamp(st.veg, 0, st.head);
       st.child = clamp(st.child, 0, st.head);
       const meat = st.head - st.veg;
@@ -746,6 +802,15 @@ ${memoBlock}
       set(p + 'childNum', st.child);
       const hint = $(p + 'mealHint');
       if(hint) hint.textContent = `葷食 ${meat} 位・素食 ${st.veg} 位，共 ${st.head} 位`;
+      if(ev.askGuestTypes){
+        set(p + 'adultNum', st.adults);
+        set(p + 'kidNum', st.kids);
+        set(p + 'headHint', `共 ${st.head} 位（大人 ${st.adults}・小孩 ${st.kids}）`);
+        dis(p + 'adultMinus', st.adults <= 0);
+        dis(p + 'adultPlus', st.head >= MAX.guest);
+        dis(p + 'kidMinus', st.kids <= 0);
+        dis(p + 'kidPlus', st.head >= MAX.guest);
+      }
 
       dis(p + 'headMinus', st.head <= 1);
       dis(p + 'headPlus',  st.head >= MAX.guest);
@@ -762,7 +827,9 @@ ${memoBlock}
       const st = evState[ev.id];
       if(st.going === null) return '';
       if(!st.going) return '無法參加';
-      return ev.askCount ? `會參加・${st.head} 位` : '會參加';
+      return ev.askCount
+        ? `會參加・${st.head} 位${ev.askGuestTypes ? `（大人 ${st.adults}・小孩 ${st.kids}）` : ''}`
+        : '會參加';
     }
 
     function syncEvCard(ev){
@@ -873,7 +940,12 @@ ${memoBlock}
           if(minus) minus.addEventListener('click', () => { fn(-1); syncEvCounts(ev); });
           if(plus)  plus.addEventListener('click',  () => { fn(1);  syncEvCounts(ev); });
         };
-        wire(p + 'head',  (d) => { st.head += d; });
+        if(ev.askGuestTypes){
+          wire(p + 'adult', (d) => { st.adults += d; });
+          wire(p + 'kid', (d) => { st.kids += d; });
+        }else{
+          wire(p + 'head',  (d) => { st.head += d; });
+        }
         /* 葷食加一＝素食減一（總數固定） */
         wire(p + 'meat',  (d) => { st.veg -= d; });
         wire(p + 'veg',   (d) => { st.veg += d; });
@@ -950,6 +1022,14 @@ ${memoBlock}
       } else if (!state.attending) {
         return showErr('請選擇能不能出席唷');
       }
+      if(!multi && state.attending === 'yes' && one.askGuestTypes && state.head < 1){
+        return showErr('出席人數至少要有 1 位');
+      }
+      if(multi){
+        const emptyCount = evs.find(ev =>
+          ev.askGuestTypes && evState[ev.id].going === true && evState[ev.id].head < 1);
+        if(emptyCount) return evShowErr(emptyCount, '出席人數至少要有 1 位');
+      }
       if (!state.relation) return showErr('請選一下你與新人的關係');
 
       /* 聯絡方式：至少一種，填了就要像那麼一回事 */
@@ -1013,6 +1093,10 @@ ${memoBlock}
           veg:   go && ev.askMeal ? st.veg : 0,
           note:  go && ev.askDiet ? val(`ev_${ev.id}_diet`).slice(0, MAX.diet) : '',
           answers,
+          ...(ev.askGuestTypes ? {
+            adultCount: go ? st.adults : 0,
+            childCount: go ? st.kids : 0,
+          } : {}),
         };
       });
       return map;
@@ -1040,6 +1124,10 @@ ${memoBlock}
           attending: pr.going,
           tentative: false,          /* 活動卡只有「會／不會」，沒有「視情況而定」 */
           guestCount: pr.going ? Math.max(1, pr.count) : 1,
+          ...(primary.askGuestTypes && pr.going ? {
+            adultCount: pSt.adults,
+            childCount: pSt.kids,
+          } : {}),
           relation: state.relation || '',
           tag: cfg.tagOptions.some((t) => t.id === state.tag) ? state.tag : '',
           contactPhone: contact0('phone'),
@@ -1081,6 +1169,10 @@ ${memoBlock}
         attending: going,
         tentative: state.attending === 'maybe',
         guestCount: going ? state.head : 1,
+        ...(one.askGuestTypes && going ? {
+          adultCount: state.adults,
+          childCount: state.kids,
+        } : {}),
         relation: state.relation || '',
         /* 新人沒開標籤功能、或這個標籤已經被拿掉時一律存空字串 */
         tag: cfg.tagOptions.some((t) => t.id === state.tag) ? state.tag : '',
@@ -1108,7 +1200,7 @@ ${memoBlock}
       /* 自訂題目的作答沒有頂層欄位可以放，借用多活動那一格：
          events[活動 id].answers（規則、後台統計、CSV 讀的都是這一份）。
          這一場沒有自訂題目時一個欄位都不多寫，回覆和以前逐字相同。 */
-      if (oneQs.length) {
+      if (oneQs.length || (one.askGuestTypes && going)) {
         const answers = {};
         oneQs.forEach(q => {
           const v = q.kind === 'text' ? val(`${ONE_PREFIX}q_${q.id}`) : (state.answers[q.id] || '');
@@ -1120,6 +1212,10 @@ ${memoBlock}
             count: going ? out.guestCount : 0,
             veg: out.mealVeg,
             note: out.dietaryNote,
+            ...(one.askGuestTypes ? {
+              adultCount: going ? state.adults : 0,
+              childCount: going ? state.kids : 0,
+            } : {}),
             answers,
           },
         };
@@ -1163,6 +1259,8 @@ ${memoBlock}
         line: payload.contactLine,
         email: payload.contactEmail,
         headcount: payload.guestCount,
+        adultCount: payload.adultCount,
+        childCount: payload.childCount,
         veg: payload.mealVeg,
         childSeat: payload.childSeat,
         diet: payload.dietaryNote,
@@ -1180,7 +1278,7 @@ ${memoBlock}
            存的是「賓客實際選了什麼」，不是送出去的 payload。 */
         events: multi ? evs.reduce((acc, ev) => {
           const st = evState[ev.id];
-          acc[ev.id] = { going: st.going, head: st.head, veg: st.veg,
+          acc[ev.id] = { going: st.going, head: st.head, adults: st.adults, kids: st.kids, veg: st.veg,
                          child: st.child, answers: { ...st.answers },
                          diet: val(`ev_${ev.id}_diet`),
                          texts: ev.questions.filter(q => q.kind === 'text')
@@ -1298,6 +1396,10 @@ ${memoBlock}
         ? mine.cardDelivery : null;
       state.gift = stillThere('gift', mine.gift) ? mine.gift : null;
       state.head = mine.headcount || 1;
+      if(Number.isInteger(mine.adultCount) && Number.isInteger(mine.childCount)){
+        state.adults = mine.adultCount;
+        state.kids = mine.childCount;
+      }
       state.veg = mine.veg || 0;
       state.childSeat = mine.childSeat || 0;
 
@@ -1310,6 +1412,8 @@ ${memoBlock}
           const st = evState[ev.id];
           st.going = saved.going === true ? true : (saved.going === false ? false : null);
           st.head  = Number(saved.head) || 1;
+          st.adults = Number.isInteger(saved.adults) ? saved.adults : st.adults;
+          st.kids = Number.isInteger(saved.kids) ? saved.kids : st.kids;
           st.veg   = Number(saved.veg) || 0;
           st.child = Number(saved.child) || 0;
           st.answers = (saved.answers && typeof saved.answers === 'object')
@@ -1375,13 +1479,16 @@ ${memoBlock}
     function buildNext(){
       const box = $('tkNext');
       const S = window.SITE;
+      const site = (S && S.data) || {};
       if (!box || !S || typeof S.pathFor !== 'function') return;
 
       const acts = [];
       if (typeof S.isEnabled !== 'function' || S.isEnabled('exhibition')) {
         acts.push({ href: S.pathFor('exhibition'), label: '進入時光展', ghost: true });
       }
-      acts.push({ href: S.pathFor('lobby'), label: '回婚禮大廳', ghost: false });
+      if (site.rsvpReturnHomeEnabled !== false) {
+        acts.push({ href: S.pathFor('lobby'), label: '回婚禮大廳', ghost: false });
+      }
       if (!acts.length) return;
 
       box.innerHTML = acts.map((a) =>
