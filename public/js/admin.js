@@ -6137,7 +6137,10 @@ let siteFormBaseline = '';
 let siteDraftTimer = 0;
 
 function siteFormSnapshot(){
-  return JSON.stringify(siteFields().map(el => (el ? el.value : '')));
+  return JSON.stringify([
+    ...siteFields().map(el => (el ? el.value : '')),
+    ...siteGuideSnapshot(),
+  ]);
 }
 function siteFormDirty(){ return siteFormSnapshot() !== siteFormBaseline; }
 
@@ -6160,16 +6163,20 @@ function syncSiteDirtyUI(){
   if(typeof wzSyncStepBar === 'function') wzSyncStepBar();
 }
 
+function scheduleSiteDraft(){
+  clearTimeout(siteDraftTimer);
+  siteDraftTimer = setTimeout(()=>{
+    if(siteFormDirty()) LS.set(SITE_DRAFT_KEY, { at: Date.now(), values: siteFormSnapshot() });
+  }, 1500);
+}
+
 /* 欄位現在分散在六個階段裡，不再全部包在 <form> 裡面 ——
    所以 input 事件掛在整個分頁上，而不是 sf.form 上。
    （sf.form 只剩下 submit 與那顆儲存鈕，其餘一字未改。） */
 const lobbyPanelEl = document.querySelector('.ad-panel[data-panel="lobby"]');
 lobbyPanelEl?.addEventListener('input', ()=>{
   syncSiteDirtyUI();
-  clearTimeout(siteDraftTimer);
-  siteDraftTimer = setTimeout(()=>{
-    if(siteFormDirty()) LS.set(SITE_DRAFT_KEY, { at: Date.now(), values: siteFormSnapshot() });
-  }, 1500);
+  scheduleSiteDraft();
 });
 
 /* 切到別的分頁時提醒一聲 —— activateTab 原本只是換個 class，
@@ -6213,8 +6220,13 @@ async function offerSiteDraft(){
     const fields = siteFields();
     /* 欄位數對不上＝那份草稿是在不同的設定下存的（例如後來開了多活動），
        照順序硬塞會把值填到別的欄位去 */
-    if(!Array.isArray(vals) || vals.length !== fields.length) return;
+    if(!Array.isArray(vals)
+      || (vals.length !== fields.length && vals.length !== fields.length + SITE_GUIDE_KEYS.length)) return;
     fields.forEach((el, i) => { if(el) el.value = vals[i] ?? el.value; });
+    if(vals.length === fields.length + SITE_GUIDE_KEYS.length){
+      wzGuideOn = new Set(SITE_GUIDE_KEYS.filter((_, i) => vals[fields.length + i] === true));
+      if(wzStep === 5) wzRenderGuides();
+    }
   }catch{ return; }
   syncSiteDirtyUI();
   toast('已接回上次沒存完的內容，記得按「儲存並繼續」');
@@ -6248,6 +6260,10 @@ async function saveSiteForm(btn){
     story:            sf.story.value.trim().slice(0, 2000),
     hashtags,
   };
+  const guideSnapshot = siteGuideSnapshot();
+  SITE_GUIDE_KEYS.forEach((key, index) => {
+    patch[SITE_GUIDE_FLAGS[key]] = guideSnapshot[index];
+  });
 
   /* 多活動時，時間與地點在活動卡上改（那幾欄在這一頁只是鏡像），
      這張表單就不要再寫一次 —— 兩邊都寫得動的欄位一定會對不起來 */
@@ -6803,8 +6819,8 @@ function refillVenueFields(){
       「當天會有哪些活動？」而不是「設定場次」。新人腦子裡有的是
       婚禮，不是系統的資料模型。
 
-   2. **選擇優先於輸入。** 02 與 05 都是先勾選，勾了才長出要填的欄位。
-      一次攤開四塊 textarea 等於要新人先讀完才決定要不要填。
+   2. **選擇優先於輸入。** 02 先選活動；05 的勾選決定內容是否公開，
+      未勾選的指南仍能在後台編輯與儲存。
 
    3. **存的一律是完整的一份。** 每一階段底部那顆「儲存並繼續」
       走的是同一個 saveSiteForm()（＝改版前那顆「儲存婚禮資訊」）。
@@ -7358,43 +7374,27 @@ async function wzApplyPlaces(btn){
 }
 
 /* ---------- 05 賓客指南 ----------
-   先問「想提醒賓客什麼」，勾了才展開那一段。
-   有內容的那幾項一進來就是勾著的 —— 舊資料不會被藏起來。 */
+   勾選決定要不要公開給賓客；未勾選的內容仍可編輯與儲存。 */
 const WZ_GUIDES = [
-  { key:'transit', label:'交通方式：大眾運輸', has: ()=> {
-      const d = siteData(); return !!(d.transportPublic || d.transportPublicImg); } },
-  { key:'parking', label:'交通方式：停車資訊', has: ()=> {
-      const d = siteData(); return !!(d.transportParking || d.transportParkingImg); } },
-  { key:'dress',   label:'Dress Code',        has: ()=> wzDressFilled() },
-  { key:'gift',    label:'禮金',              has: ()=> !!siteData().giftNote },
+  { key:'transit', label:'交通方式：大眾運輸' },
+  { key:'parking', label:'交通方式：停車資訊' },
+  { key:'dress',   label:'Dress Code' },
+  { key:'gift',    label:'禮金' },
 ];
 
-/* 這一次瀏覽勾了哪幾項（含還沒填內容的）。null ＝ 還沒從資料推過 */
-let wzGuideOn = null;
-
-function wzGuideText(key){
-  return {
-    transit: [sf.transitPub],
-    parking: [sf.transitPark],
-    dress:   [sf.dress],
-    gift:    [sf.gift],
-  }[key] || [];
-}
-
-/* 勾起來的那幾項一次只顯示一項，用的是 03 那一支 .ad-pager。
+/* 四項指南一次只顯示一項，用的是 03 那一支 .ad-pager。
    四段全攤開是一頁捲不完的 textarea，而每一段的小標長得一樣 ——
    捲到中間就分不出自己在填第幾段，也看不出後面還有幾段。
-   只勾一項時不需要切換列，那一項直接顯示。
+   勾選狀態只控制前台公開，四項都能在後台翻閱和編輯。
 
-   停在哪一項用 key 記（不是 index）：勾選一變，回得到同一項。 */
+   停在哪一項用 key 記（不是 index）：勾選一變，仍留在同一項。 */
 let wzGuideAt = '';
 
 function wzGuideKeys(){
-  if(!wzGuideOn) return [];
-  return WZ_GUIDES.filter(g => wzGuideOn.has(g.key)).map(g => g.key);
+  return WZ_GUIDES.map(g => g.key);
 }
 
-/* 哪幾段要展開。勾一下只走這一支，不重畫整組勾選框 ——
+/* 哪一段要展開。勾一下只走這一支，不重畫整組勾選框 ——
    重畫會把使用者剛按下去的那一顆換掉（同 02 的理由）。 */
 function wzSyncGuideReveals(){
   const keys = wzGuideKeys();
@@ -7407,9 +7407,7 @@ function wzSyncGuideReveals(){
 
   wzStepEl(5)?.querySelectorAll('[data-guide]').forEach(el => {
     const k = el.dataset.guide;
-    el.hidden = keys.length <= 1
-      ? !wzGuideOn.has(k)      /* 0 或 1 項：照勾選顯示，沒有「現在這一項」 */
-      : k !== wzGuideAt;
+    el.hidden = k !== wzGuideAt;
   });
 
   const count = document.getElementById('adWzGuideCount');
@@ -7439,13 +7437,14 @@ function wzRenderGuides(){
   const box = document.getElementById('adWzGuidePicks');
   if(!box) return;
   if(!wzGuideOn){
-    wzGuideOn = new Set(WZ_GUIDES.filter(g => g.has()).map(g => g.key));
+    wzGuideOn = new Set(WZ_GUIDES.filter(g => siteGuideIsOn(g.key)).map(g => g.key));
+    wzGuideAt = WZ_GUIDES.find(g => wzGuideOn.has(g.key))?.key || WZ_GUIDES[0].key;
   }
 
   box.innerHTML = WZ_GUIDES.map(g => `
     <label class="ad-check ad-wz-pick">
       <input type="checkbox" data-wz-guide="${g.key}"${wzGuideOn.has(g.key) ? ' checked' : ''}>
-      <span>${escapeHtml(g.label)}</span>
+      <span>顯示給賓客：${escapeHtml(g.label)}</span>
     </label>`).join('');
 
   wzSyncGuideReveals();
@@ -7456,32 +7455,12 @@ document.getElementById('adWzGuidePicks')?.addEventListener('change', async (e)=
   if(!box) return;
   const key = box.dataset.wzGuide;
 
-  /* 剛勾起來的那一項直接跳過去 —— 他勾它就是為了填它 */
-  if(box.checked){ wzGuideOn.add(key); wzGuideAt = key; wzSyncGuideReveals(); return; }
-
-  /* 收起一塊已經寫了東西的內容 ＝ 賓客那一頁會少一段，所以問一句。
-     色票與參考圖是「選好就存」的獨立資料，這裡不動它們。 */
-  const filled = wzGuideText(key).some(el => el && el.value.trim());
-  if(filled){
-    const ok = await confirmModal({
-      title: '要拿掉這一段嗎？',
-      message: '已經寫好的文字會清掉，賓客那一頁就不會出現這一段。',
-      confirmText: '拿掉',
-      danger: true,
-    });
-    if(!ok){ box.checked = true; return; }
-    wzGuideText(key).forEach(el => { if(el) el.value = ''; });
-    syncSiteDirtyUI();
-    if(key === 'dress' && wzDressFilled()){
-      toast('說明文字清掉了。顏色與參考圖要另外刪除');
-    }
-  }
-  /* 收起來的是正在看的那一項時，停在同一個位置（夾回最後一項），不要跳回第一項 */
-  const at = wzGuideKeys().indexOf(key);
-  wzGuideOn.delete(key);
-  const left = wzGuideKeys();
-  wzGuideAt = left[Math.min(at, left.length - 1)] || '';
+  if(box.checked) wzGuideOn.add(key);
+  else wzGuideOn.delete(key);
+  if(box.checked) wzGuideAt = key;
   wzSyncGuideReveals();
+  syncSiteDirtyUI();
+  scheduleSiteDraft();
 });
 
 /* ---------- 階段切換 ---------- */

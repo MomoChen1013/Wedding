@@ -394,6 +394,7 @@ export function buildWed(site) {
     mapUrl: site.venueMapUrl || '',
 
     dressCode: site.dressCode || '',
+    dressCodeEnabled: site.dressCodeEnabled !== false,
     /* Dress Code 的色票：最多四個 #RRGGBB，後台切好才寫進來。
        這裡再擋一次格式 —— 資料庫裡的舊資料不保證乾淨，
        而這幾個值是直接當成 CSS 顏色用的。
@@ -404,8 +405,11 @@ export function buildWed(site) {
       .slice(0, 4),
     schedule: Array.isArray(site.schedule) ? site.schedule : [],
     giftNote: site.giftNote || '',
+    giftNoteEnabled: site.giftNoteEnabled !== false,
     transportPublic: site.transportPublic || '',
+    transportPublicEnabled: site.transportPublicEnabled !== false,
     transportParking: site.transportParking || '',
+    transportParkingEnabled: site.transportParkingEnabled !== false,
     transportPublicImg: site.transportPublicImg || '',
     transportParkingImg: site.transportParkingImg || '',
     /* 入場登入（大廳那道 gate）：**預設關著**，只有明確寫 true 才擋在門口。

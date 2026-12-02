@@ -28,16 +28,16 @@ async function wzStep(page, no){
   await page.evaluate((n) => { location.hash = `lobby/${n}`; }, no);
   await page.waitForTimeout(350);
 }
-/* 05 賓客指南：勾了才展開對應那一段。
-   勾了不只一項時一次只顯示一項（docs/UI-SPEC.md「05 的提醒切換」），
-   本來就勾著的那一項可能收在切換列後面 —— 像新人一樣用「上一項／下一項」翻過去 */
+/* 05 賓客指南：勾選控制是否公開給賓客，四段都能在後台編輯。
+   一次只顯示一項（docs/UI-SPEC.md「05 的提醒切換」），
+   用「上一項／下一項」翻閱 */
 async function wzGuide(page, key){
   await page.evaluate((k) => {
     const box = document.querySelector(`[data-wz-guide="${k}"]`);
     if(box && !box.checked){ box.checked = true; box.dispatchEvent(new Event('change', { bubbles:true })); }
   }, key);
   await page.waitForTimeout(200);
-  const order = await page.$$eval('[data-wz-guide]:checked', (els) => els.map((el) => el.dataset.wzGuide));
+  const order = await page.$$eval('[data-wz-guide]', (els) => els.map((el) => el.dataset.wzGuide));
   for(let i = 0; i < order.length && await page.isHidden(`[data-guide="${key}"]`); i++){
     const at = Number(/第 (\d+)/.exec(await page.textContent('#adWzGuideCount'))?.[1] || 1) - 1;
     await page.click(`#adWzGuideSwitch [data-wzg-nav="${order.indexOf(key) > at ? 'next' : 'prev'}"]`);
@@ -2002,9 +2002,7 @@ console.log('\n[15] 後台改得動大廳文案');
   await page.fill('#adVenueAddress', '台北市中山區中山北路二段 39 巷 3 號');
   await wzSave(page, 3);
 
-  /* 05 賓客指南：勾了才展開。
-     已經有內容的那幾項（這個站台種了 dressCode／giftNote）一進來就是
-     勾著的 —— 舊資料不會因為改版被藏起來。 */
+  /* 05 賓客指南：有舊內容的項目預設公開；勾選狀態可獨立於內容保存。 */
   await wzStep(page, '05');
   ok('已經有內容的項目一進來就勾著、也展開著',
     (await page.isChecked('[data-wz-guide="dress"]'))
@@ -2021,9 +2019,9 @@ console.log('\n[15] 後台改得動大廳文案');
   await page.fill('#adTransportPublic', '捷運中山站 2 號出口步行 5 分鐘');
   /* 勾了不只一項時一次只顯示一項（docs/UI-SPEC.md「05 的提醒切換」）：
      剛勾的大眾運輸是現在這一項，Dress Code 與禮金要用切換列翻過去 */
-  ok('勾了三項時切換列出現、停在剛勾的那一項',
+  ok('勾選後可切換四項提醒、停在剛勾的那一項',
     (await page.isVisible('#adWzGuideSwitch'))
-      && (await page.textContent('#adWzGuideCount')).trim() === '共 3 項提醒・第 1 / 3 項',
+      && (await page.textContent('#adWzGuideCount')).trim() === '共 4 項提醒・第 1 / 4 項',
     await page.textContent('#adWzGuideCount'));
   ok('一次只顯示一項（Dress Code 收在切換列後面）', await page.isHidden('#adDressCode'));
   await wzGuide(page, 'dress');
@@ -2037,9 +2035,37 @@ console.log('\n[15] 後台改得動大廳文案');
   const site = (await adb.collection('sites').doc(siteIds[SLUG]).get()).data();
   ok('地點寫回 sites 文件', site.venueName === '晶華酒店・三樓宴會廳', site.venueName);
   ok('Dress Code 寫回 sites 文件', site.dressCode === '請穿得舒服就好', site.dressCode);
+  ok('有內容的指南預設公開', site.dressCodeEnabled === true
+    && site.transportPublicEnabled === true && site.giftNoteEnabled === true);
   ok('沒有動到站台狀態與名單',
     site.status === 'published' && site.ownerEmails.join() === 'couple@example.com',
     `${site.status} / ${site.ownerEmails.join()}`);
+
+  /* 取消公開不應清掉內容；未公開項目仍可在後台編輯。 */
+  await wzStep(page, '05');
+  await page.uncheck('[data-wz-guide="transit"]');
+  await page.uncheck('[data-wz-guide="dress"]');
+  await page.click('#adWzGuideSwitch [data-wzg-nav="prev"]');
+  ok('未公開項目仍可編輯', await page.isVisible('#adDressCode'));
+  await wzSave(page, 5);
+  const privateGuide = (await adb.collection('sites').doc(siteIds[SLUG]).get()).data();
+  ok('取消勾選只關閉公開，保留原始內容',
+    privateGuide.transportPublicEnabled === false
+      && privateGuide.dressCodeEnabled === false
+      && privateGuide.transportPublic === '捷運中山站 2 號出口步行 5 分鐘'
+      && privateGuide.dressCode === '請穿得舒服就好');
+  {
+    const { page: guestPage } = await visit(`/w/${SLUG}/`);
+    ok('未公開的交通與 Dress Code 不顯示在前台',
+      await guestPage.$eval('#transportBlock', el => el.hidden)
+        && await guestPage.$eval('#dressCodeItem', el => el.hidden));
+    await guestPage.close();
+  }
+  await wzStep(page, '05');
+  await page.check('[data-wz-guide="transit"]');
+  await page.check('[data-wz-guide="parking"]');
+  await page.check('[data-wz-guide="dress"]');
+  await wzSave(page, 5);
 
   /* 04 婚禮流程：時間軸 ＋ inline form（新增與編輯共用同一組） */
   await wzStep(page, '04');

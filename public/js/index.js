@@ -513,7 +513,7 @@ if(sch){
     const more  = document.getElementById('dressRefMore');
     if(!box || !first) return;
 
-    const imgs = (DataStore.getDressImages() || [])
+    const imgs = W.dressCodeEnabled === false ? [] : (DataStore.getDressImages() || [])
       .map(it => (it && typeof it.img === 'string' ? it.img : ''))
       .filter(Boolean);
 
@@ -550,11 +550,14 @@ if(sch){
      不該因為沒打字而整格消失。 */
   const dressText = setOptionalText('dressCode', null, W.dressCode);
   const dressColors = renderDressSwatches();
-  const dress = dressText || dressColors;
+  const dress = W.dressCodeEnabled !== false && (dressText || dressColors);
   const dressBox = document.getElementById('dressCodeItem');
   if(dressBox) dressBox.hidden = !dress;
 
-  const gift  = setOptionalText('giftNote',  'giftNoteItem',  W.giftNote);
+  const giftText = setOptionalText('giftNote', 'giftNoteItem', W.giftNote);
+  const gift = W.giftNoteEnabled !== false && giftText;
+  const giftBox = document.getElementById('giftNoteItem');
+  if(giftBox) giftBox.hidden = !gift;
   layoutGrid('noteBlock', [dress, gift]);
 
   /* 參考圖是子集合（可能有五張整段 data URL），非同步讀進來，
@@ -588,9 +591,11 @@ if(sch){
     return true;
   }
 
-  const pub  = setupTransportItem('transportPublic',  'transportPublicItem',  'transportPublicMore',
+  const pub  = W.transportPublicEnabled !== false && setupTransportItem(
+    'transportPublic', 'transportPublicItem', 'transportPublicMore',
     '大眾運輸', W.transportPublic, W.transportPublicImg);
-  const park = setupTransportItem('transportParking', 'transportParkingItem', 'transportParkingMore',
+  const park = W.transportParkingEnabled !== false && setupTransportItem(
+    'transportParking', 'transportParkingItem', 'transportParkingMore',
     '停車資訊', W.transportParking, W.transportParkingImg);
   layoutGrid('transportBlock', [pub, park]);
 

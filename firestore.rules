@@ -62,6 +62,8 @@ service cloud.firestore {
              'transportPublic', 'transportParking',
              'transportPublicImg', 'transportParkingImg',
              'dressCode', 'dressCodeColors', 'giftNote', 'story', 'schedule', 'hashtags',
+             'transportPublicEnabled', 'transportParkingEnabled',
+             'dressCodeEnabled', 'giftNoteEnabled',
              'seatingSearchEnabled', 'updatedAt',
              /* 出席回覆頁的題目與區塊開關：只改變賓客看到的表單長什麼樣，
                 規則本身不拿它們做任何判斷（能不能寫回覆仍然只看
@@ -116,12 +118,15 @@ service cloud.firestore {
              && (d.venueMapUrl == '' || d.venueMapUrl.matches('https?://.*'))))
         && (!('transportPublic'  in d) || isStr(d.transportPublic, 500))
         && (!('transportParking' in d) || isStr(d.transportParking, 500))
+        && (!('transportPublicEnabled'  in d) || d.transportPublicEnabled is bool)
+        && (!('transportParkingEnabled' in d) || d.transportParkingEnabled is bool)
         /* 交通資訊配的圖：跟很多文字欄位共用同一份文件，上限比獨立子集合的圖片更嚴格 */
         && (!('transportPublicImg' in d) || (isStr(d.transportPublicImg, 300000)
              && (d.transportPublicImg == '' || d.transportPublicImg.matches('data:image/.*'))))
         && (!('transportParkingImg' in d) || (isStr(d.transportParkingImg, 300000)
              && (d.transportParkingImg == '' || d.transportParkingImg.matches('data:image/.*'))))
         && (!('dressCode' in d) || isStr(d.dressCode, 500))
+        && (!('dressCodeEnabled' in d) || d.dressCodeEnabled is bool)
         /* Dress Code 的色票：最多四個 #RRGGBB。規則語言檢查不了陣列裡
            每一格的內容（和 schedule、guestTags 同一個限制），
            所以只擋筆數與型別，格式在後台送出前先切好。
@@ -130,6 +135,7 @@ service cloud.firestore {
         && (!('dressCodeColors' in d)
             || (d.dressCodeColors is list && d.dressCodeColors.size() <= 4))
         && (!('giftNote'  in d) || isStr(d.giftNote, 500))
+        && (!('giftNoteEnabled' in d) || d.giftNoteEnabled is bool)
         && (!('story'     in d) || isStr(d.story, 2000))
         /* 桌次搜尋的開關：只影響賓客那一頁的畫面，不是規則的判斷依據 */
         && (!('seatingSearchEnabled' in d) || d.seatingSearchEnabled is bool)

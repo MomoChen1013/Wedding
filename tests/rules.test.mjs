@@ -1399,6 +1399,19 @@ describe('sites 的大廳文案更新', () => {
     }));
   });
 
+  it('賓客指南公開狀態只接受 boolean', async () => {
+    const db = ownerDb();
+    await assertSucceeds(updateDoc(doc(db, `sites/${SITE_ID}`), {
+      transportPublicEnabled: false,
+      transportParkingEnabled: true,
+      dressCodeEnabled: false,
+      giftNoteEnabled: true,
+    }));
+    await assertFails(updateDoc(doc(db, `sites/${SITE_ID}`), {
+      dressCodeEnabled: 'off',
+    }));
+  });
+
   it('賓客改不動任何欄位', async () => {
     const db = testEnv.unauthenticatedContext().firestore();
     await assertFails(updateDoc(doc(db, `sites/${SITE_ID}`), { dressCode: '隨便穿' }));
