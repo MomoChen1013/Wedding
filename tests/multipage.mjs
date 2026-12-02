@@ -1791,7 +1791,8 @@ console.log('\n[14b] 後台看得到出席回覆');
 
   /* 表格：表頭欄位固定在上面，一欄一件事 */
   const heads = await page.$$eval('#adRsvpList thead th', (els) =>
-    els.map((e) => e.textContent.replace('設定標籤', '').trim()));
+    els.map((e) => e.querySelector('.ad-rsvp-sort span')?.textContent
+      || e.textContent.replace('設定標籤', '').trim()));
   ok('名單是表格，表頭列出各欄位',
     ['姓名', '出席回應', '分類', '聯絡資訊', '葷', '素', '喜帖', '喜餅', '備註', '填表時間']
       .every((h) => heads.includes(h)),
@@ -1802,6 +1803,58 @@ console.log('\n[14b] 後台看得到出席回覆');
   ok('分類欄至少容納五個中文字',
     await page.$eval('#adRsvpList th.is-relation',
       (el) => parseFloat(getComputedStyle(el).minWidth) >= 5 * parseFloat(getComputedStyle(el).fontSize)));
+  ok('容易換行的欄位有足夠最小寬度',
+    await page.$$eval('#adRsvpList .ad-rsvp-table th.is-tags, #adRsvpList .ad-rsvp-table th.is-contact, #adRsvpList .ad-rsvp-table th.is-diet, #adRsvpList .ad-rsvp-table th.is-option',
+      (els) => els.length >= 5 && els.every((el) => parseFloat(getComputedStyle(el).minWidth) >= 150)));
+  for(const key of ['relation', 'card', 'gift', 'time']){
+    const sortButton = `#adRsvpList [data-rsvp-sort="${key}"]`;
+    await page.click(sortButton);
+    const header = page.locator(sortButton).locator('..');
+    const asc = await header.getAttribute('aria-sort');
+    await page.click(sortButton);
+    const desc = await page.locator(sortButton).locator('..').getAttribute('aria-sort');
+    ok(`${key} 表頭可切換遞增／遞減排序`,
+      asc === 'ascending' && desc === 'descending', `${asc} / ${desc}`);
+  }
+  await page.click('#adRsvpList [data-rsvp-sort="relation"]');
+  const relationOrder = await page.$$eval('#adRsvpList .ad-rsvp-table', ([table]) => {
+    const index = [...table.tHead.rows[0].cells]
+      .findIndex(th => th.querySelector('[data-rsvp-sort="relation"]'));
+    return [...table.tBodies[0].rows].map(row => row.cells[index].textContent.trim());
+  });
+  const strokeCollator = new Intl.Collator('zh-Hant-u-co-stroke', { numeric:true, sensitivity:'base' });
+  ok('分類遞增依中文字筆畫排序',
+    relationOrder.every((value, i) => i === 0 || strokeCollator.compare(relationOrder[i - 1], value) <= 0),
+    relationOrder.join('、'));
+  for(const key of ['card', 'gift']){
+    const sortButton = `#adRsvpList [data-rsvp-sort="${key}"]`;
+    const values = async () => page.$$eval('#adRsvpList .ad-rsvp-table', ([table], sortKey) => {
+      const index = [...table.tHead.rows[0].cells]
+        .findIndex(th => th.querySelector(`[data-rsvp-sort="${sortKey}"]`));
+      return [...table.tBodies[0].rows]
+        .map(row => row.cells[index].textContent.trim())
+        .map(value => value === '—' ? '' : value);
+    }, key);
+    await page.click(sortButton);
+    const ascending = await values();
+    const ascOk = ascending.every((value, i) =>
+      i === 0 || strokeCollator.compare(ascending[i - 1], value) <= 0);
+    await page.click(sortButton);
+    const descending = await values();
+    const descOk = descending.every((value, i) =>
+      i === 0 || strokeCollator.compare(descending[i - 1], value) >= 0);
+    ok(`${key === 'card' ? '喜帖' : '喜餅'}依中文字筆畫排序`,
+      ascOk && descOk && new Set(ascending).size > 1,
+      `${ascending.join('、')} / ${descending.join('、')}`);
+  }
+  await page.click('#adRsvpList [data-rsvp-sort="time"]');
+  const times = await page.$$eval('#adRsvpList .ad-rsvp-table', ([table]) => {
+    const index = [...table.tHead.rows[0].cells]
+      .findIndex(th => th.querySelector('[data-rsvp-sort="time"]'));
+    return [...table.tBodies[0].rows].map(row => row.cells[index].textContent.trim());
+  });
+  ok('填表時間遞增由舊到新',
+    times.every((value, i) => i === 0 || times[i - 1] <= value), times.join('、'));
   ok('表頭是 sticky（捲動時留在上面）',
     await page.$eval('#adRsvpList thead th', (el) => getComputedStyle(el).position === 'sticky'));
   ok('表格橫向捲在自己的框裡，不會把整頁撐開',

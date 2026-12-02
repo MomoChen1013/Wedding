@@ -1945,7 +1945,12 @@ let rsvpEventFilter = 'all';
 let rsvpRelationFilter = 'all';
 /* 標籤篩選：'all'＝不篩、'none'＝一個標籤都沒有、其他就是標籤 id */
 let rsvpTagFilter = 'all';
+let rsvpSort = { key:'', direction:'asc' };
 const rsvpPager = pagerState('rsvp');
+const rsvpStrokeCollator = new Intl.Collator('zh-Hant-u-co-stroke', {
+  numeric:true,
+  sensitivity:'base',
+});
 
 /* createdAt 是 Firestore 的 Timestamp（伺服器時間），不是數字 */
 function rsvpTime(r){
@@ -1987,7 +1992,7 @@ function rsvpCandidates({ status = false, relation = false, tag = false } = {}){
 function visibleRsvps(){
   const q = normKey(rsvpFilterEl.value);
   const tagsOn = guestTagsOn();
-  return rsvpCandidates({ status:true, relation:true, tag:true }).filter(r => {
+  const rows = rsvpCandidates({ status:true, relation:true, tag:true }).filter(r => {
     if(!q) return true;
     /* 標籤名字也吃得到搜尋，「大學同學」打進去就找得到那一群 */
     const tagText = tagsOn ? rsvpTagIds(r).map(guestTagName).join(' ') : '';
@@ -1995,6 +2000,27 @@ function visibleRsvps(){
         || normKey(r.message).includes(q)
         || normKey(r.note).includes(q)
         || normKey(tagText).includes(q);
+  });
+  if(!rsvpSort.key) return rows;
+  const value = r => {
+    if(rsvpSort.key === 'relation') return rsvpLabel('relation', r.relation);
+    if(rsvpSort.key === 'card'){
+      return r.cardType
+        ? rsvpLabel('card', r.cardType)
+          + (r.cardType === 'paper' && r.cardDelivery
+              ? `（${rsvpLabel('cardDelivery', r.cardDelivery)}）` : '')
+        : '';
+    }
+    if(rsvpSort.key === 'gift') return rsvpLabel('gift', r.giftDelivery);
+    return rsvpTime(r);
+  };
+  const direction = rsvpSort.direction === 'desc' ? -1 : 1;
+  return rows.sort((a, b) => {
+    const av = value(a), bv = value(b);
+    const order = rsvpSort.key === 'time'
+      ? av - bv
+      : rsvpStrokeCollator.compare(av, bv);
+    return order * direction;
   });
 }
 
@@ -2511,6 +2537,22 @@ function td(html, cls){
   return `<td${c}>${html || '<span class="ad-td-empty">—</span>'}</td>`;
 }
 
+function rsvpSortHeader(label, key, cls = ''){
+  const active = rsvpSort.key === key;
+  const direction = active ? rsvpSort.direction : '';
+  const arrow = direction === 'asc' ? '↑' : direction === 'desc' ? '↓' : '↕';
+  const sortText = key === 'time'
+    ? (direction === 'desc' ? '由新到舊' : '由舊到新')
+    : (direction === 'desc' ? '筆畫遞減' : '筆畫遞增');
+  const ariaSort = !active ? 'none' : direction === 'asc' ? 'ascending' : 'descending';
+  return `<th${cls ? ` class="${cls}"` : ''} aria-sort="${ariaSort}">
+    <button class="ad-rsvp-sort${active ? ' is-active' : ''}" type="button"
+      data-rsvp-sort="${key}" aria-label="${label}，${sortText}，點擊切換排序">
+      <span>${label}</span><span class="ad-rsvp-sort-icon" aria-hidden="true">${arrow}</span>
+    </button>
+  </th>`;
+}
+
 function rsvpTableHtml(list){
   const col = rsvpColumns();
 
@@ -2524,22 +2566,22 @@ function rsvpTableHtml(list){
   const showTotalCount = !evCols.some(ev => ev.askCount);
   const head = [
     '<th class="is-name">姓名</th>',
-    col.tags ? `<th>標籤<button class="ad-th-link" type="button" id="adRsvpTagSetupHead">設定標籤</button></th>` : '',
-    '<th>出席回應</th>',
-    ...evCols.map(ev => `<th class="is-num">${escapeHtml(ev.name)}</th>`),
-    '<th class="is-relation">分類</th>',
-    col.contact ? '<th>聯絡資訊</th>' : '',
+    col.tags ? `<th class="is-tags">標籤<button class="ad-th-link" type="button" id="adRsvpTagSetupHead">設定標籤</button></th>` : '',
+    '<th class="is-status">出席回應</th>',
+    ...evCols.map(ev => `<th class="is-num is-event">${escapeHtml(ev.name)}</th>`),
+    rsvpSortHeader('分類', 'relation', 'is-relation'),
+    col.contact ? '<th class="is-contact">聯絡資訊</th>' : '',
     showTotalCount ? '<th class="is-num">總人數</th>' : '',
     singleAgeSplit ? '<th class="is-num">大人</th><th class="is-num">小孩</th>' : '',
     '<th class="is-num">葷</th>',
     '<th class="is-num">素</th>',
     '<th class="is-num">兒童椅</th>',
-    '<th>飲食習慣</th>',
-    col.card ? '<th>喜帖</th>' : '',
-    col.gift ? '<th>喜餅</th>' : '',
+    '<th class="is-diet">飲食習慣</th>',
+    col.card ? rsvpSortHeader('喜帖', 'card', 'is-option') : '',
+    col.gift ? rsvpSortHeader('喜餅', 'gift', 'is-option') : '',
     col.message ? '<th class="is-wide">給新人的話</th>' : '',
     '<th class="is-wide">備註</th>',
-    '<th>填表時間</th>',
+    rsvpSortHeader('填表時間', 'time', 'is-time'),
     '<th class="is-act"></th>',
   ].filter(Boolean).join('');
 
@@ -2548,7 +2590,7 @@ function rsvpTableHtml(list){
     const t = rsvpTime(r);
     const going = st === 'yes';
 
-    const tagCell = !col.tags ? '' : `<td><div class="ad-tagcell">${
+    const tagCell = !col.tags ? '' : `<td class="is-tags"><div class="ad-tagcell">${
       rsvpTagIds(r).map(id =>
         `<span class="ad-tag ad-tag-guest">${escapeHtml(guestTagName(id))}</span>`).join('')
     }<button class="ad-edit" type="button" data-tag-edit="${r.id}">標籤</button></div></td>`;
@@ -2587,10 +2629,10 @@ function rsvpTableHtml(list){
       escapeHtml(`${r.name || '（沒有名字）'}的回覆，按 Enter 看完整內容`)}">
       <td class="is-name">${escapeHtml(`${r.icon || ''} ${r.name || '（沒有名字）'}`.trim())}</td>
       ${tagCell}
-      <td><span class="ad-tag ad-tag-${st}">${RSVP_LABEL[st]}</span></td>
-      ${evCols.map(ev => `<td class="is-num">${evCellText(r, ev)}</td>`).join('')}
+      <td class="is-status"><span class="ad-tag ad-tag-${st}">${RSVP_LABEL[st]}</span></td>
+      ${evCols.map(ev => `<td class="is-num is-event">${evCellText(r, ev)}</td>`).join('')}
       <td class="is-relation">${escapeHtml(rsvpLabel('relation', r.relation)) || '<span class="ad-td-empty">—</span>'}</td>
-      ${col.contact ? td(stack(contacts, [])) : ''}
+      ${col.contact ? `<td class="is-contact">${stack(contacts, []) || '<span class="ad-td-empty">—</span>'}</td>` : ''}
       ${showTotalCount ? td(going ? String(Number(r.guestCount) || 1) : '', 'is-num') : ''}
       ${singleAgeSplit ? `
         ${td(going ? (Number.isInteger(r.adultCount) ? String(r.adultCount) : '未提供') : '', 'is-num')}
@@ -2598,17 +2640,17 @@ function rsvpTableHtml(list){
       ${td(going ? String(Number(r.mealMeat) || 0) : '', 'is-num')}
       ${td(going ? String(Number(r.mealVeg) || 0) : '', 'is-num')}
       ${td(going && Number(r.childSeat) > 0 ? String(Number(r.childSeat)) : '', 'is-num')}
-      ${td(escapeHtml(r.dietaryNote || ''))}
-      ${col.card ? td(stack(cardBits, cardSub)) : ''}
-      ${col.gift ? td(stack(giftBits, giftSub)) : ''}
+      ${td(escapeHtml(r.dietaryNote || ''), 'is-diet')}
+      ${col.card ? `<td class="is-option">${stack(cardBits, cardSub) || '<span class="ad-td-empty">—</span>'}</td>` : ''}
+      ${col.gift ? `<td class="is-option">${stack(giftBits, giftSub) || '<span class="ad-td-empty">—</span>'}</td>` : ''}
       ${col.message ? td(escapeHtml(r.message || ''), 'is-wide') : ''}
       ${td(escapeHtml(r.note || ''), 'is-wide')}
-      <td class="ad-td-sub">${t ? fmtTime(t) : '時間未知'}</td>
+      <td class="ad-td-sub is-time">${t ? fmtTime(t) : '時間未知'}</td>
       <td class="is-act">${rowMenuBtn('rsvp', r.id)}</td>
     </tr>`;
   }).join('');
 
-  return `<div class="ad-tablewrap"><table class="ad-table">
+  return `<div class="ad-tablewrap"><table class="ad-table ad-rsvp-table">
     <thead><tr>${head}</tr></thead>
     <tbody>${rows}</tbody>
   </table></div>`;
@@ -2961,6 +3003,21 @@ function rowClickShouldOpen(e){
 }
 
 rsvpListEl.addEventListener('click', (e)=>{
+  const sort = e.target.closest('[data-rsvp-sort]');
+  if(sort){
+    const key = sort.dataset.rsvpSort;
+    const tableWrap = rsvpListEl.querySelector('.ad-tablewrap');
+    const scrollLeft = tableWrap ? tableWrap.scrollLeft : 0;
+    rsvpSort = {
+      key,
+      direction: rsvpSort.key === key && rsvpSort.direction === 'asc' ? 'desc' : 'asc',
+    };
+    rsvpPager.page = 1;
+    renderRsvps();
+    const nextTableWrap = rsvpListEl.querySelector('.ad-tablewrap');
+    if(nextTableWrap) nextTableWrap.scrollLeft = scrollLeft;
+    return;
+  }
   const more = e.target.closest('[data-rcard-more]');
   if(more){
     const rest = more.closest('.ad-rcard').querySelector('.ad-rcard-rest');
