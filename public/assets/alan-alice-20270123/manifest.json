@@ -3,7 +3,7 @@
   "decorations": {
     "chapelHeroBase": "/assets/alan-alice-20270123/flower-14.svg",
     "chapelHeroShoulder": "/assets/alan-alice-20270123/flower-15.svg",
-    "chapelInfoRings": false,
+    "chapelInfoRings": "/assets/alan-alice-20270123/rings.png",
     "chapelNotePosy": false
   },
   "cover": "/assets/alan-alice-20270123/cover.jpg",
