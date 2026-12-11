@@ -1,0 +1,31 @@
+{
+  "slug": "alan-alice-20270123",
+  "cover": "/assets/alan-alice-20270123/cover.jpg",
+  "share": "/assets/alan-alice-20270123/share.png",
+  "gallery": [
+    {
+      "src": "/assets/alan-alice-20270123/gallery/01.jpg",
+      "order": 1
+    },
+    {
+      "src": "/assets/alan-alice-20270123/gallery/02.jpg",
+      "order": 2
+    },
+    {
+      "src": "/assets/alan-alice-20270123/gallery/03.jpg",
+      "order": 3
+    },
+    {
+      "src": "/assets/alan-alice-20270123/gallery/04.jpg",
+      "order": 4
+    },
+    {
+      "src": "/assets/alan-alice-20270123/gallery/05.jpg",
+      "order": 5
+    },
+    {
+      "src": "/assets/alan-alice-20270123/gallery/06.jpg",
+      "order": 6
+    }
+  ]
+}
