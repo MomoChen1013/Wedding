@@ -364,6 +364,44 @@ async function loadAssets(slug) {
   }
 }
 
+/* White Church 的 hero 花束是版型固定裝飾；manifest 可為個別站台隱藏或換圖。
+   替換圖片只接受同站台 assets 目錄內的圖片，避免任意 CSS URL。 */
+function applyDecorationCustomizations(template, assets, slug) {
+  if (template !== 'white-church' || !assets.decorations || typeof assets.decorations !== 'object') return;
+
+  const decorations = [
+    ['chapelHeroBase', '.mc-bloom.is-base'],
+    ['chapelHeroShoulder', '.mc-bloom.is-shoulder'],
+  ];
+  for (const [key, selector] of decorations) {
+    if (!Object.hasOwn(assets.decorations, key)) continue;
+    const element = document.querySelector(selector);
+    if (!element) continue;
+
+    const value = assets.decorations[key];
+    if (value === false) {
+      element.hidden = true;
+      continue;
+    }
+    if (typeof value !== 'string') {
+      console.warn(`[site] 素材裝飾設定 ${key} 必須是 false 或站台圖片路徑`);
+      continue;
+    }
+
+    const prefix = `/assets/${slug}/`;
+    const parts = value.startsWith(prefix) ? value.slice(prefix.length).split('/') : [];
+    const validPath = parts.length > 0
+      && parts.every((part) => /^[A-Za-z0-9._-]+$/.test(part) && part !== '.' && part !== '..')
+      && /\.(?:avif|gif|jpe?g|png|svg|webp)$/i.test(value);
+    if (!validPath) {
+      console.warn(`[site] 素材裝飾設定 ${key} 必須指向 /assets/${slug}/ 內的圖片`);
+      continue;
+    }
+
+    element.style.backgroundImage = `url("${new URL(value, location.origin).href}")`;
+  }
+}
+
 /* ---------- 依序載入 script ---------- */
 /* 掛一份樣式表（已經掛過就跳過：預產頁或前一步可能已經印好了） */
 function addStylesheet(href) {
@@ -523,6 +561,7 @@ async function boot() {
   if (pageKey === 'lobby') await swapLobbyLayout(template);
 
   const assets = await assetsPromise;
+  applyDecorationCustomizations(template, assets, loc.slug);
 
   /* Firestore 沒填的話，就用素材資料夾裡掃到的檔案 */
   if (!site.coverImageUrl && assets.cover) site.coverImageUrl = assets.cover;

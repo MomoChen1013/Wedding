@@ -1,5 +1,9 @@
 {
   "slug": "alan-alice-20270123",
+  "decorations": {
+    "chapelHeroBase": false,
+    "chapelHeroShoulder": false
+  },
   "cover": "/assets/alan-alice-20270123/cover.jpg",
   "share": "/assets/alan-alice-20270123/share.png",
   "gallery": [

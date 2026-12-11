@@ -36,6 +36,10 @@
    跑完會在 public/assets/{slug}/manifest.json 產生清單，
    網頁載入時會自動抓，不必手動一張一張填網址。
 
+   manifest.decorations 可客製版型固定裝飾：白色教堂的 chapelHeroBase
+   與 chapelHeroShoulder 可設為 false 隱藏，或填入同站台 /assets/{slug}/
+   內的圖片路徑替換。sync-assets 會保留這個手動設定。
+
    ▸ 檔名排序即顯示順序，建議用 01、02、03 這種前綴。
    ▸ meta.json 是「選填」的說明檔，格式見 README。
    ▸ 換圖或加圖之後記得重新 deploy hosting 才會生效。
@@ -175,6 +179,14 @@ function buildManifest(slug) {
   /* 不放時間戳記：內容沒變時重跑不會產生 git 差異，
      才不會在 pull 的時候擋路 */
   const manifest = { slug };
+  const manifestFile = join(dir, 'manifest.json');
+  if (existsSync(manifestFile)) {
+    const previous = JSON.parse(readFileSync(manifestFile, 'utf8'));
+    if (previous && typeof previous === 'object' && previous.decorations) {
+      /* 版型裝飾客製設定不是由素材掃描產生；保留它，避免同步素材時覆蓋。 */
+      manifest.decorations = previous.decorations;
+    }
+  }
   const used = new Set();
 
   const duplicates = [];
