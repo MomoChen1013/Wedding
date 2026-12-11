@@ -36,8 +36,9 @@
    跑完會在 public/assets/{slug}/manifest.json 產生清單，
    網頁載入時會自動抓，不必手動一張一張填網址。
 
-   manifest.decorations 可客製版型固定裝飾：白色教堂的 chapelHeroBase
-   與 chapelHeroShoulder 可設為 false 隱藏，或填入同站台 /assets/{slug}/
+   manifest.decorations 可客製白色教堂固定裝飾：
+   chapelHeroBase、chapelHeroShoulder、chapelInfoRings、chapelNotePosy
+   可設為 false 隱藏、null 沿用版型預設，或填入同站台 /assets/{slug}/
    內的圖片路徑替換。sync-assets 會保留這個手動設定。
 
    ▸ 檔名排序即顯示順序，建議用 01、02、03 這種前綴。

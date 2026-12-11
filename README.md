@@ -2318,6 +2318,12 @@ npx firebase deploy --only hosting
 展品、婚禮小卡、甜點全部換成這組新人的素材。
 **沒放素材的站台會沿用內建的預設圖，不會壞掉。**
 
+白色教堂版型可在 `manifest.json` 的 `decorations` 設定個別固定裝飾：
+`chapelHeroBase`、`chapelHeroShoulder`、`chapelInfoRings`（婚禮資訊戒指）
+與 `chapelNotePosy`（出席提醒標題上方花束）。設為 `false` 會隱藏裝飾，
+設為 `null` 會沿用版型預設；也可指定同站台 `/assets/{slug}/` 內的圖片路徑替換。
+替換圖建議使用透明背景。
+
 > 婚禮小卡與時光展還有更上面一層：新人在後台上傳的內容會**整批蓋過**
 > 這裡的素材資料夾。素材資料夾適合圖多、想版控的情況；
 > 後台適合新人自己隨時換。兩邊都有時以後台為準。

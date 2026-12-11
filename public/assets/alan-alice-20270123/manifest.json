@@ -1,35 +1,33 @@
 {
   "slug": "alan-alice-20270123",
   "decorations": {
-    "chapelHeroBase": false,
-    "chapelHeroShoulder": false
+    "chapelHeroBase": "/assets/alan-alice-20270123/flower-14.svg",
+    "chapelHeroShoulder": "/assets/alan-alice-20270123/flower-15.svg",
+    "chapelInfoRings": false,
+    "chapelNotePosy": false
   },
   "cover": "/assets/alan-alice-20270123/cover.jpg",
   "share": "/assets/alan-alice-20270123/share.png",
   "gallery": [
     {
-      "src": "/assets/alan-alice-20270123/gallery/01.jpg",
+      "src": "/assets/alan-alice-20270123/gallery/02.jpg",
       "order": 1
     },
     {
-      "src": "/assets/alan-alice-20270123/gallery/02.jpg",
+      "src": "/assets/alan-alice-20270123/gallery/03.jpg",
       "order": 2
     },
     {
-      "src": "/assets/alan-alice-20270123/gallery/03.jpg",
+      "src": "/assets/alan-alice-20270123/gallery/04.jpg",
       "order": 3
     },
     {
-      "src": "/assets/alan-alice-20270123/gallery/04.jpg",
+      "src": "/assets/alan-alice-20270123/gallery/05.jpg",
       "order": 4
     },
     {
-      "src": "/assets/alan-alice-20270123/gallery/05.jpg",
-      "order": 5
-    },
-    {
       "src": "/assets/alan-alice-20270123/gallery/06.jpg",
-      "order": 6
+      "order": 5
     }
   ]
 }

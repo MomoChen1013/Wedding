@@ -364,7 +364,7 @@ async function loadAssets(slug) {
   }
 }
 
-/* White Church 的 hero 花束是版型固定裝飾；manifest 可為個別站台隱藏或換圖。
+/* White Church 的固定裝飾可由 manifest 為個別站台隱藏或換圖。
    替換圖片只接受同站台 assets 目錄內的圖片，避免任意 CSS URL。 */
 function applyDecorationCustomizations(template, assets, slug) {
   if (template !== 'white-church' || !assets.decorations || typeof assets.decorations !== 'object') return;
@@ -372,6 +372,8 @@ function applyDecorationCustomizations(template, assets, slug) {
   const decorations = [
     ['chapelHeroBase', '.mc-bloom.is-base'],
     ['chapelHeroShoulder', '.mc-bloom.is-shoulder'],
+    ['chapelInfoRings', '.mc-icon .mc-obj.o-rings'],
+    ['chapelNotePosy', '#noteBlock .mc-icon .mc-obj.o-posy.p2'],
   ];
   for (const [key, selector] of decorations) {
     if (!Object.hasOwn(assets.decorations, key)) continue;
@@ -379,12 +381,13 @@ function applyDecorationCustomizations(template, assets, slug) {
     if (!element) continue;
 
     const value = assets.decorations[key];
+    if (value === null) continue;
     if (value === false) {
       element.hidden = true;
       continue;
     }
     if (typeof value !== 'string') {
-      console.warn(`[site] 素材裝飾設定 ${key} 必須是 false 或站台圖片路徑`);
+      console.warn(`[site] 素材裝飾設定 ${key} 必須是 null、false 或站台圖片路徑`);
       continue;
     }
 

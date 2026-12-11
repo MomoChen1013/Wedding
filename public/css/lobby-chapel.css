@@ -379,8 +379,10 @@ body[data-hero-name="cn"] .mc-hero .mc-names{font-family:'Noto Serif TC',serif;f
 /* 實物底下一圈很淡的影子，讓它「放在」頁面上，而不是漂著 */
 .mc-icon::after{content:'';position:absolute;left:50%;bottom:-6px;width:120px;height:16px;margin-left:-60px;z-index:-1;
   border-radius:50%;background:radial-gradient(closest-side,rgba(90,76,60,.2),transparent);}
+.mc-icon:has(.mc-obj[hidden])::after{display:none;}
 .mc-obj{display:block;height:100%;background:center bottom/contain no-repeat;
   filter:drop-shadow(0 16px 14px rgba(90,76,60,.18));}
+.mc-obj[hidden]{display:none;}
 /* 婚禮資訊是一對戒指（Deena Englard／Unsplash，去背）；其他區塊是一束一束的小雛菊、波斯菊（整束真的照片去背，出處見 README）。
    花束比較寬，放在中間、底部對齊 */
 .mc-obj.o-rings{width:clamp(150px,18vw,200px);height:auto;aspect-ratio:640/219;align-self:center;}
