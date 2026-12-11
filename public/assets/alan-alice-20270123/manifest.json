@@ -4,7 +4,8 @@
     "chapelHeroBase": "/assets/alan-alice-20270123/flower-14.svg",
     "chapelHeroShoulder": "/assets/alan-alice-20270123/flower-15.svg",
     "chapelInfoRings": "/assets/alan-alice-20270123/rings.png",
-    "chapelNotePosy": false
+    "chapelNotePosy": false,
+    "chapelCountdownPosy": "/assets/alan-alice-20270123/flower-16.svg"
   },
   "cover": "/assets/alan-alice-20270123/cover.jpg",
   "share": "/assets/alan-alice-20270123/share.png",

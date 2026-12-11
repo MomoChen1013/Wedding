@@ -2320,7 +2320,8 @@ npx firebase deploy --only hosting
 
 白色教堂版型可在 `manifest.json` 的 `decorations` 設定個別固定裝飾：
 `chapelHeroBase`、`chapelHeroShoulder`、`chapelInfoRings`（婚禮資訊戒指）
-與 `chapelNotePosy`（出席提醒標題上方花束）。設為 `false` 會隱藏裝飾，
+、`chapelNotePosy`（出席提醒標題上方花束），以及 `chapelCountdownPosy`
+（「Until the bells ring」倒數卡上方花束）。設為 `false` 會隱藏裝飾，
 設為 `null` 會沿用版型預設；也可指定同站台 `/assets/{slug}/` 內的圖片路徑替換。
 替換圖建議使用透明背景。
 

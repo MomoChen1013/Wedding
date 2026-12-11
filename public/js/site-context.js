@@ -370,12 +370,13 @@ function applyDecorationCustomizations(template, assets, slug) {
   if (template !== 'white-church' || !assets.decorations || typeof assets.decorations !== 'object') return;
 
   const decorations = [
-    ['chapelHeroBase', '.mc-bloom.is-base'],
-    ['chapelHeroShoulder', '.mc-bloom.is-shoulder'],
-    ['chapelInfoRings', '.mc-icon .mc-obj.o-rings'],
-    ['chapelNotePosy', '#noteBlock .mc-icon .mc-obj.o-posy.p2'],
+    { key: 'chapelHeroBase', selector: '.mc-bloom.is-base' },
+    { key: 'chapelHeroShoulder', selector: '.mc-bloom.is-shoulder' },
+    { key: 'chapelInfoRings', selector: '.mc-icon .mc-obj.o-rings' },
+    { key: 'chapelNotePosy', selector: '#noteBlock .mc-icon .mc-obj.o-posy.p2' },
+    { key: 'chapelCountdownPosy', selector: '.mc-count-body', cssProperty: '--mc-count-posy' },
   ];
-  for (const [key, selector] of decorations) {
+  for (const { key, selector, cssProperty } of decorations) {
     if (!Object.hasOwn(assets.decorations, key)) continue;
     const element = document.querySelector(selector);
     if (!element) continue;
@@ -383,7 +384,8 @@ function applyDecorationCustomizations(template, assets, slug) {
     const value = assets.decorations[key];
     if (value === null) continue;
     if (value === false) {
-      element.hidden = true;
+      if (cssProperty) element.style.setProperty(`${cssProperty}-display`, 'none');
+      else element.hidden = true;
       continue;
     }
     if (typeof value !== 'string') {
@@ -401,7 +403,9 @@ function applyDecorationCustomizations(template, assets, slug) {
       continue;
     }
 
-    element.style.backgroundImage = `url("${new URL(value, location.origin).href}")`;
+    const image = `url("${new URL(value, location.origin).href}")`;
+    if (cssProperty) element.style.setProperty(cssProperty, image);
+    else element.style.backgroundImage = image;
   }
 }
 

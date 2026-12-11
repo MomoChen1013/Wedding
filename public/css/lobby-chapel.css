@@ -476,7 +476,7 @@ body[data-hero-name="cn"] .mc-hero .mc-names{font-family:'Noto Serif TC',serif;f
 .mc-count-body{padding:clamp(28px,4vw,44px) clamp(22px,5vw,56px);text-align:center;}
 /* 倒數卡的左上角別著一朵淡粉波斯菊、旁邊一朵小雛菊 */
 .mc-count-body::after{content:'';position:absolute;left:clamp(-86px,-6vw,-30px);top:clamp(-84px,-6vw,-50px);width:clamp(96px,11vw,140px);aspect-ratio:527/480;
-  background:url(../img/chapel/bloom-corner.webp) center/contain no-repeat;transform:rotate(-6deg);
+  display:var(--mc-count-posy-display,block);background:var(--mc-count-posy,url(../img/chapel/bloom-corner.webp)) center/contain no-repeat;transform:rotate(-6deg);
   filter:drop-shadow(0 10px 12px rgba(90,76,60,.16));pointer-events:none;}
 @media (max-width:640px){.mc-count-body::after{left:-18px;top:-70px;width:84px;}}
 .mc-count .cd-grid{margin:22px auto 0;}
