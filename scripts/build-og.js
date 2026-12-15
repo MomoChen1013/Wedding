@@ -797,7 +797,7 @@ function siteInfo(site) {
      寧可退回原本的行為（遮罩 + 執行期填），也不要產出一份半成品。 */
   if (!site) {
     return {
-      couple: '', dateText: '', dateNumeric: '', venueName: '',
+      couple: '', shareTitle: '', dateText: '', dateNumeric: '', venueName: '',
       pages: null, template: '', storyLayout: '', balloonPalette: '', wed: buildWed({}), hydrate: false,
     };
   }
@@ -808,6 +808,7 @@ function siteInfo(site) {
   const dateText = formatEventDate(site.eventDate, site.timezone);
   return {
     couple,
+    shareTitle: (site.shareTitle || '').trim(),
     dateText,
     /* latin 模式用的純數字日期：把「（六）」這種中文星期拿掉 */
     dateNumeric: dateText.replace(/（.*?）/g, ''),
@@ -926,7 +927,8 @@ async function buildSlug(slug, ctx) {
     const srcName = page.pageKey === 'lobby' ? (lobbyFile || page.src) : page.src;
     const srcHtml = readFileSync(join(PUBLIC_ROOT, srcName), 'utf8');
     const html = buildHtml(srcHtml, srcName, {
-      title: info.couple ? page.title(info.couple) : page.fallbackTitle,
+      title: info.shareTitle
+        || (info.couple ? page.title(info.couple) : page.fallbackTitle),
       description: page.desc(info),
       url: `${ctx.base}/w/${slug}/${page.path}`,
       image: imageUrl,
@@ -1066,7 +1068,8 @@ async function main() {
     const { imageUrl, info } = await buildSlug(slug, ctx);
     siteImages.set(slug, {
       image: imageUrl,
-      title: info.couple ? `${info.couple}｜婚禮邀請函` : '婚禮邀請函｜我們結婚了',
+      title: info.shareTitle
+        || (info.couple ? `${info.couple}｜婚禮邀請函` : '婚禮邀請函｜我們結婚了'),
       description: SHARE_PAGES[1].desc(info),
     });
   }
