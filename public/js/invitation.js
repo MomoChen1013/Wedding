@@ -23,7 +23,7 @@ const W = window.WED || {};
 })();
 
 /* ---------- 倒數計時 ----------
-   邀請函只看剩幾天就好，不需要秒級跳動，每小時校正一次即可 */
+   天數與首頁共用相同的「完整 24 小時」計算方式，避免顯示差一天 */
 (function renderCountdown(){
   const box = document.getElementById('invCountdown');
   if(!W.dateISO) return;
@@ -31,15 +31,16 @@ const W = window.WED || {};
   if(isNaN(target)) return;
 
   function tick(){
-    const diff = target - Date.now();
+    const now = Date.now();
+    const diff = target - now;
     if(diff <= 0){
       box.textContent = '我們結婚囉';
       return false;
     }
-    box.innerHTML = `距離婚禮還有 <b>${Math.ceil(diff / 86400000)}</b> 天`;
+    box.innerHTML = `距離婚禮還有 <b>${countdownDaysRemaining(target, now)}</b> 天`;
     return true;
   }
-  if(tick()) setInterval(tick, 3600000);
+  if(tick()) setInterval(tick, 1000);
 })();
 
 /* ---------- hashtag（沒設定就用 common.js 的預設兩個） ---------- */

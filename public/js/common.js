@@ -1915,7 +1915,8 @@ function startCountdown(el, iso, mode){
   if(isNaN(target)) return null;
   const pad = n => String(n).padStart(2,'0');
   const render = ()=>{
-    const diff = target - Date.now();
+    const now = Date.now();
+    const diff = target - now;
     if(diff <= 0){
       el.classList.add('cd-done');
       el.innerHTML = mode==='inline'
@@ -1923,7 +1924,7 @@ function startCountdown(el, iso, mode){
         : `<div class="cd-msg">大喜之日・我們結婚囉</div>`;
       return false;
     }
-    const d = Math.floor(diff/86400000);
+    const d = countdownDaysRemaining(target, now);
     const h = Math.floor(diff%86400000/3600000);
     const m = Math.floor(diff%3600000/60000);
     const s = Math.floor(diff%60000/1000);
@@ -1942,6 +1943,11 @@ function startCountdown(el, iso, mode){
   const timer = setInterval(()=>{ if(!render()) clearInterval(timer); }, 1000);
   return timer;
 }
+
+function countdownDaysRemaining(target, now = Date.now()){
+  return Math.floor((target - now) / 86400000);
+}
+
 /* ============================================================
    頂部導覽列（每一頁共用，由這裡注入，各頁 HTML 不用重複寫）
    顯示順序：新人名稱(lobby) → 找座位(seating) → 祝福牆(wall)
