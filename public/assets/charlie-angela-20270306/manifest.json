@@ -1,0 +1,24 @@
+{
+  "slug": "charlie-angela-20270306",
+  "cover": "/assets/charlie-angela-20270306/cover.jpg",
+  "lobby": "/assets/charlie-angela-20270306/lobby.jpg",
+  "share": "/assets/charlie-angela-20270306/share.png",
+  "gallery": [
+    {
+      "src": "/assets/charlie-angela-20270306/gallery/001.jpg",
+      "order": 1
+    },
+    {
+      "src": "/assets/charlie-angela-20270306/gallery/002.jpg",
+      "order": 2
+    },
+    {
+      "src": "/assets/charlie-angela-20270306/gallery/003.jpg",
+      "order": 3
+    },
+    {
+      "src": "/assets/charlie-angela-20270306/gallery/08.jpg",
+      "order": 4
+    }
+  ]
+}
